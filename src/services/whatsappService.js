@@ -14,6 +14,7 @@ const processList = require('../controllers/listController');
 const parseMessage = require('./parserService');
 const { mergeParsedLists } = require('./listMergeService');
 const generatePDF = require('./pdfService');
+const generateDailyReportPDF = require('./dailyReportPdfService');
 const calculateTotal = require('./totalService');
 const {
   createListHistoryStore,
@@ -197,9 +198,20 @@ async function startWhatsApp() {
 
     if (isReportCommand(text) && isReportRequester(msg)) {
       try {
-        const summary = listHistory.getDailySummary();
+        const reportDate = new Date();
+        const summary = listHistory.getDailySummary(reportDate);
+        const reportText = formatDailyReport(summary, reportDate);
+        const pdfPath = await generateDailyReportPDF(summary, reportDate);
+        const buffer = await fs.promises.readFile(pdfPath);
+
         await sock.sendMessage(sender, {
-          text: formatDailyReport(summary),
+          text: reportText,
+        });
+        await sock.sendMessage(sender, {
+          document: buffer,
+          mimetype: 'application/pdf',
+          fileName: path.basename(pdfPath),
+          caption: 'Relatório diário em PDF.',
         });
       } catch (error) {
         console.error('Erro ao gerar relatório diário:', error);
@@ -252,6 +264,7 @@ async function startWhatsApp() {
           sender,
           messageId: msg.key.id,
           receivedAt: getMessageReceivedAt(msg),
+          listNumber: nextList.lista,
           total: nextList.total,
         });
         if (!recorded) return;
@@ -279,6 +292,7 @@ async function startWhatsApp() {
         sender,
         messageId: msg.key.id,
         receivedAt: getMessageReceivedAt(msg),
+        listNumber: firstList.lista,
         total: firstList.total,
       });
       if (!recorded) return;

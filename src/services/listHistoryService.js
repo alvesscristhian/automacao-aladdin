@@ -16,6 +16,11 @@ function getLocalDate(date) {
     return `${values.year}-${values.month}-${values.day}`;
 }
 
+function formatLocalDate(date) {
+    const [year, month, day] = getLocalDate(date).split('-');
+    return `${day}/${month}/${year}`;
+}
+
 function createListHistoryStore(
     databasePath = path.resolve('./data/list-history.sqlite3'),
 ) {
@@ -29,10 +34,16 @@ function createListHistoryStore(
             message_id TEXT NOT NULL,
             received_at TEXT NOT NULL,
             local_date TEXT NOT NULL,
+            list_number TEXT,
             total_cents INTEGER NOT NULL,
             PRIMARY KEY (sender, message_id)
         )
     `);
+
+    const columns = database.prepare('PRAGMA table_info(received_lists)').all();
+    if (!columns.some(({ name }) => name === 'list_number')) {
+        database.exec('ALTER TABLE received_lists ADD COLUMN list_number TEXT');
+    }
 
     const insertList = database.prepare(`
         INSERT OR IGNORE INTO received_lists (
@@ -40,23 +51,30 @@ function createListHistoryStore(
             message_id,
             received_at,
             local_date,
+            list_number,
             total_cents
         ) VALUES (
             @sender,
             @messageId,
             @receivedAt,
             @localDate,
+            @listNumber,
             @totalCents
         )
     `);
-    const selectDailySummary = database.prepare(`
-        SELECT COUNT(*) AS count, COALESCE(SUM(total_cents), 0) AS totalCents
+    const selectDailyLists = database.prepare(`
+        SELECT list_number AS listNumber, SUM(total_cents) AS totalCents, COUNT(*) AS count
         FROM received_lists
         WHERE local_date = ?
+        GROUP BY list_number
+        ORDER BY
+            CASE WHEN list_number IS NULL THEN 1 ELSE 0 END,
+            CAST(list_number AS INTEGER),
+            list_number
     `);
 
     return {
-        recordList({ sender, messageId, receivedAt, total }) {
+        recordList({ sender, messageId, receivedAt, listNumber, total }) {
             if (!sender || !messageId) {
                 throw new Error('O remetente e o ID da mensagem são obrigatórios.');
             }
@@ -78,6 +96,9 @@ function createListHistoryStore(
                 messageId,
                 receivedAt: date.toISOString(),
                 localDate: getLocalDate(date),
+                listNumber: listNumber === null || listNumber === undefined
+                    ? null
+                    : String(listNumber).padStart(2, '0'),
                 totalCents: Math.round(amount * 100),
             });
 
@@ -85,11 +106,17 @@ function createListHistoryStore(
         },
 
         getDailySummary(date = new Date()) {
-            const summary = selectDailySummary.get(getLocalDate(date));
-            const totalCents = Number(summary.totalCents);
+            const lists = selectDailyLists.all(getLocalDate(date)).map((list) => ({
+                listNumber: list.listNumber,
+                count: Number(list.count),
+                totalCents: Number(list.totalCents),
+                total: Number(list.totalCents) / 100,
+            }));
+            const totalCents = lists.reduce((total, list) => total + list.totalCents, 0);
 
             return {
-                count: Number(summary.count),
+                count: lists.reduce((count, list) => count + list.count, 0),
+                lists,
                 totalCents,
                 total: totalCents / 100,
             };
@@ -134,27 +161,23 @@ function isReportRequester(message) {
 }
 
 function formatDailyReport(summary, date = new Date()) {
-    const formattedDate = new Intl.DateTimeFormat('pt-BR', {
-        timeZone: TIME_ZONE,
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-    }).format(date);
-
-    if (summary.count === 0) {
-        return `Nenhuma lista foi recebida hoje (${formattedDate}).`;
-    }
-
-    const formattedTotal = new Intl.NumberFormat('pt-BR', {
-        style: 'currency',
-        currency: 'BRL',
-    }).format(summary.total);
+    const formattedDate = formatLocalDate(date);
+    const formatCurrency = (amount) => new Intl.NumberFormat('pt-BR', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    }).format(amount);
+    const listLines = (summary.lists || []).map(({ listNumber, total }) => [
+        `✅ 💰 Total da ${listNumber ? `Lista ${listNumber}` : 'Lista sem número'}:`,
+        `${formatCurrency(total)} reais`,
+    ].join('\n'));
 
     return [
-        `Resumo de hoje (${formattedDate})`,
-        `Listas recebidas: ${summary.count}`,
-        `Total: ${formattedTotal}`,
-    ].join('\n');
+        '🍀Relatório Cleiton Baixada🍀',
+        `Federal 👉 ${formattedDate}`,
+        '',
+        ...listLines.flatMap((line) => [line, '']),
+        `👉💰 Total geral: ${formatCurrency(summary.total)} reais`,
+    ].join('\n').trim();
 }
 
 module.exports = {

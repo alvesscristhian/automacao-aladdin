@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const Database = require('better-sqlite3');
 const {
     createListHistoryStore,
     formatDailyReport,
@@ -31,29 +32,37 @@ test('sums each received list once for the current São Paulo date', () => {
             sender: 'sender-a',
             messageId: 'message-1',
             receivedAt: reportDate,
+            listNumber: 1,
             total: 15.25,
         }), true);
         assert.equal(store.recordList({
             sender: 'sender-b',
             messageId: 'message-2',
             receivedAt: new Date('2026-11-08T02:45:00.000Z'),
+            listNumber: 2,
             total: 4.75,
         }), true);
         assert.equal(store.recordList({
             sender: 'sender-a',
             messageId: 'message-1',
             receivedAt: reportDate,
+            listNumber: 1,
             total: 15.25,
         }), false);
         store.recordList({
             sender: 'sender-a',
             messageId: 'message-3',
             receivedAt: new Date('2026-11-08T03:30:00.000Z'),
+            listNumber: 3,
             total: 100,
         });
 
         assert.deepEqual(store.getDailySummary(reportDate), {
             count: 2,
+            lists: [
+                { listNumber: '01', count: 1, totalCents: 1525, total: 15.25 },
+                { listNumber: '02', count: 1, totalCents: 475, total: 4.75 },
+            ],
             totalCents: 2000,
             total: 20,
         });
@@ -64,13 +73,86 @@ test('formats daily reports in Brazilian Portuguese', () => {
     const date = new Date('2026-11-08T02:30:00.000Z');
 
     assert.equal(
-        formatDailyReport({ count: 2, total: 20 }, date),
-        'Resumo de hoje (07/11/2026)\nListas recebidas: 2\nTotal: R$\u00a020,00',
+        formatDailyReport({
+            count: 2,
+            lists: [
+                { listNumber: '01', total: 20 },
+                { listNumber: '02', total: 10.5 },
+            ],
+            total: 30.5,
+        }, date),
+        '🍀Relatório Cleiton Baixada🍀\n' +
+        'Federal 👉 07/11/2026\n\n' +
+        '✅ 💰 Total da Lista 01:\n20,00 reais\n\n' +
+        '✅ 💰 Total da Lista 02:\n10,50 reais\n\n' +
+        '👉💰 Total geral: 30,50 reais',
     );
     assert.equal(
-        formatDailyReport({ count: 0, total: 0 }, date),
-        'Nenhuma lista foi recebida hoje (07/11/2026).',
+        formatDailyReport({ count: 0, lists: [], total: 0 }, date),
+        '🍀Relatório Cleiton Baixada🍀\n' +
+        'Federal 👉 07/11/2026\n\n' +
+        '👉💰 Total geral: 0,00 reais',
     );
+});
+
+test('aggregates repeated entries for the same list number', () => {
+    withStore((store) => {
+        const date = new Date('2026-11-08T02:30:00.000Z');
+        store.recordList({
+            sender: 'sender-a',
+            messageId: 'message-1',
+            receivedAt: date,
+            listNumber: 1,
+            total: 10,
+        });
+        store.recordList({
+            sender: 'sender-a',
+            messageId: 'message-2',
+            receivedAt: date,
+            listNumber: 1,
+            total: 12.5,
+        });
+
+        assert.deepEqual(store.getDailySummary(date).lists, [
+            { listNumber: '01', count: 2, totalCents: 2250, total: 22.5 },
+        ]);
+    });
+});
+
+test('adds list-number support to an existing history database', () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aladdin-legacy-'));
+    const databasePath = path.join(directory, 'history.sqlite3');
+    const legacyDatabase = new Database(databasePath);
+    legacyDatabase.exec(`
+        CREATE TABLE received_lists (
+            sender TEXT NOT NULL,
+            message_id TEXT NOT NULL,
+            received_at TEXT NOT NULL,
+            local_date TEXT NOT NULL,
+            total_cents INTEGER NOT NULL,
+            PRIMARY KEY (sender, message_id)
+        );
+        INSERT INTO received_lists VALUES (
+            'sender-a', 'message-1', '2026-11-08T02:30:00.000Z',
+            '2026-11-07', 1250
+        );
+    `);
+    legacyDatabase.close();
+
+    const store = createListHistoryStore(databasePath);
+    try {
+        assert.deepEqual(store.getDailySummary(new Date('2026-11-08T02:30:00.000Z')), {
+            count: 1,
+            lists: [
+                { listNumber: null, count: 1, totalCents: 1250, total: 12.5 },
+            ],
+            totalCents: 1250,
+            total: 12.5,
+        });
+    } finally {
+        store.close();
+        fs.rmSync(directory, { recursive: true, force: true });
+    }
 });
 
 test('recognizes the report command only from the authorized direct number', () => {
