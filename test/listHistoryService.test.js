@@ -8,6 +8,10 @@ const {
     createListHistoryStore,
     formatDailyReport,
     getMessageReceivedAt,
+    isAuthorizedCommandSender,
+    isCancelClearHistoryCommand,
+    isClearHistoryCommand,
+    isConfirmClearHistoryCommand,
     isReportCommand,
     isReportRequester,
 } = require('../src/services/listHistoryService');
@@ -155,6 +159,28 @@ test('adds list-number support to an existing history database', () => {
     }
 });
 
+test('clears all saved list history when requested', () => {
+    withStore((store) => {
+        const date = new Date('2026-11-08T02:30:00.000Z');
+        store.recordList({
+            sender: 'sender-a',
+            messageId: 'message-1',
+            receivedAt: date,
+            listNumber: 1,
+            total: 15,
+        });
+
+        assert.equal(store.clearHistory(), 1);
+        assert.deepEqual(store.getDailySummary(date), {
+            count: 0,
+            lists: [],
+            totalCents: 0,
+            total: 0,
+        });
+        assert.equal(store.clearHistory(), 0);
+    });
+});
+
 test('recognizes the report command only from the authorized direct number', () => {
     assert.equal(isReportCommand('  /RELATORIO '), true);
     assert.equal(isReportCommand('/relatorio hoje'), false);
@@ -175,6 +201,22 @@ test('recognizes the report command only from the authorized direct number', () 
     }), false);
     assert.equal(isReportRequester({
         key: { remoteJid: '5513999999999@s.whatsapp.net' },
+    }), false);
+});
+
+test('recognizes clear-history commands only for the authorized direct number', () => {
+    assert.equal(isClearHistoryCommand(' /APAGAR '), true);
+    assert.equal(isConfirmClearHistoryCommand('/confirmar-apagar'), true);
+    assert.equal(isCancelClearHistoryCommand('/cancelar-apagar'), true);
+    assert.equal(isClearHistoryCommand('/apagar hoje'), false);
+    assert.equal(isAuthorizedCommandSender({
+        key: { remoteJid: '5513988408052@s.whatsapp.net' },
+    }), true);
+    assert.equal(isAuthorizedCommandSender({
+        key: { remoteJid: '5513999999999@s.whatsapp.net' },
+    }), false);
+    assert.equal(isAuthorizedCommandSender({
+        key: { remoteJid: '5513988408052-123@g.us' },
     }), false);
 });
 

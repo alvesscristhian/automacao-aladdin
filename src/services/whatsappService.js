@@ -20,6 +20,10 @@ const {
   createListHistoryStore,
   formatDailyReport,
   getMessageReceivedAt,
+  isAuthorizedCommandSender,
+  isCancelClearHistoryCommand,
+  isClearHistoryCommand,
+  isConfirmClearHistoryCommand,
   isReportCommand,
   isReportRequester,
 } = require('./listHistoryService');
@@ -36,6 +40,16 @@ const log = (message) => console.log(`[Aladdin WhatsApp] ${message}`);
 
 // ID do WhatsApp liberado para conversar com o bot.
 const ALLOWED_WHATSAPP_ID = '130442653130811@lid';
+const AVAILABLE_COMMANDS = [
+  '',
+  '📌 Comandos disponíveis:',
+  '📊 /relatorio — gerar o relatório do dia.',
+  '🧹 /apagar — apagar o histórico.',
+].join('\n');
+
+function withAvailableCommands(message) {
+  return `${message}${AVAILABLE_COMMANDS}`;
+}
 
 function normalizeWhatsAppId(jid = '') {
   return String(jid || '').trim().toLowerCase();
@@ -89,6 +103,8 @@ async function handleCompletedList(sender, parsed, sock) {
 }
 
 const pendingListMerges = new Map();
+const pendingHistoryDeletions = new Map();
+const HISTORY_DELETION_CONFIRMATION_MS = 5 * 60 * 1000;
 let listHistory;
 
 async function startWhatsApp() {
@@ -196,6 +212,51 @@ async function startWhatsApp() {
 
     if (!text || !sender) return;
 
+    if (isAuthorizedCommandSender(msg) && isClearHistoryCommand(text)) {
+      pendingHistoryDeletions.set(sender, Date.now() + HISTORY_DELETION_CONFIRMATION_MS);
+      await sock.sendMessage(sender, {
+        text: '⚠️ Isso apagará permanentemente todo o histórico de listas do banco. ' +
+          '✅ Para confirmar, envie /confirmar-apagar em até 5 minutos. ' +
+          '↩️ Para desistir, envie /cancelar-apagar.',
+      });
+      return;
+    }
+
+    if (isAuthorizedCommandSender(msg) && isConfirmClearHistoryCommand(text)) {
+      const expiresAt = pendingHistoryDeletions.get(sender);
+      if (!expiresAt || Date.now() > expiresAt) {
+        pendingHistoryDeletions.delete(sender);
+        await sock.sendMessage(sender, {
+          text: 'ℹ️ Não há uma exclusão pendente. Envie /apagar para iniciar.',
+        });
+        return;
+      }
+
+      pendingHistoryDeletions.delete(sender);
+      try {
+        const deletedCount = listHistory.clearHistory();
+        await sock.sendMessage(sender, {
+          text: `🧹 Histórico apagado. ${deletedCount} registro(s) removido(s).`,
+        });
+      } catch (error) {
+        console.error('Erro ao apagar histórico de listas:', error);
+        await sock.sendMessage(sender, {
+          text: '❌ Não foi possível apagar o histórico. Tente novamente.',
+        });
+      }
+      return;
+    }
+
+    if (isAuthorizedCommandSender(msg) && isCancelClearHistoryCommand(text)) {
+      const hadPendingDeletion = pendingHistoryDeletions.delete(sender);
+      await sock.sendMessage(sender, {
+        text: hadPendingDeletion
+          ? '↩️ Exclusão cancelada. O histórico foi mantido.'
+          : 'ℹ️ Não há uma exclusão pendente.',
+      });
+      return;
+    }
+
     if (isReportCommand(text) && isReportRequester(msg)) {
       try {
         const reportDate = new Date();
@@ -211,12 +272,12 @@ async function startWhatsApp() {
           document: buffer,
           mimetype: 'application/pdf',
           fileName: path.basename(pdfPath),
-          caption: 'Relatório diário em PDF.',
+          caption: '📊 Relatório diário em PDF.',
         });
       } catch (error) {
         console.error('Erro ao gerar relatório diário:', error);
         await sock.sendMessage(sender, {
-          text: 'Não foi possível gerar o relatório agora. Tente novamente.',
+          text: '❌ Não foi possível gerar o relatório agora. Tente novamente.',
         });
       }
       return;
@@ -236,7 +297,9 @@ async function startWhatsApp() {
 
         if (choice === 'sim') {
           await sock.sendMessage(sender, {
-            text: 'Pode enviar a próxima lista diretamente, ou responder "não" para gerar o PDF.',
+            text: withAvailableCommands(
+              '👍 Pode enviar a próxima lista diretamente ou responder "não" para gerar o PDF.',
+            ),
           });
           return;
         }
@@ -251,7 +314,7 @@ async function startWhatsApp() {
 
         if (!hasListData(nextList)) {
           await sock.sendMessage(sender, {
-            text: 'Não consegui identificar a lista. Envie outra lista para somar ou responda "não" para gerar o PDF.',
+            text: '⚠️ Não consegui identificar a lista. Envie outra lista para somar ou responda "não" para gerar o PDF.',
           });
           return;
         }
@@ -274,7 +337,9 @@ async function startWhatsApp() {
         });
 
         await sock.sendMessage(sender, {
-          text: 'Lista recebida e somada. Envie outra lista para somar ou responda "não" para gerar o PDF.',
+          text: withAvailableCommands(
+            '✅ Lista recebida e somada! Envie outra lista para somar ou responda "não" para gerar o PDF.',
+          ),
         });
         return;
       }
@@ -308,12 +373,14 @@ async function startWhatsApp() {
       );
 
       await sock.sendMessage(sender, {
-        text: 'Envie outra lista para somar ou responda "não" para gerar o PDF.',
+        text: withAvailableCommands(
+          '✅ Lista recebida! Envie outra lista para somar ou responda "não" para gerar o PDF.',
+        ),
       });
     } catch (error) {
       console.error('Erro ao processar mensagem:', error);
       await sock.sendMessage(sender, {
-        text: 'Ocorreu um erro ao processar sua lista. Tente novamente.',
+        text: '❌ Ocorreu um erro ao processar sua lista. Tente novamente.',
       });
     }
   });
@@ -330,7 +397,9 @@ async function sendPdf(jid, pdfPath, total, sock) {
     document: buffer,
     mimetype: 'application/pdf',
     fileName: path.basename(pdfPath),
-    caption: `Olá! Tudo bem? O Aladdin trouxe a lista solicitada pelo Sr.Carlos. Total: R$ ${formattedTotal}`,
+    caption: withAvailableCommands(
+      `✅ Lista gerada! O Aladdin trouxe a lista solicitada pelo Sr.Carlos. 💰 Total: R$ ${formattedTotal}`,
+    ),
   });
 
   log(`PDF enviado para ${jid} | Total: R$ ${formattedTotal}`);

@@ -72,6 +72,7 @@ function createListHistoryStore(
             CAST(list_number AS INTEGER),
             list_number
     `);
+    const deleteAllLists = database.prepare('DELETE FROM received_lists');
 
     return {
         recordList({ sender, messageId, receivedAt, listNumber, total }) {
@@ -122,6 +123,10 @@ function createListHistoryStore(
             };
         },
 
+        clearHistory() {
+            return Number(deleteAllLists.run().changes);
+        },
+
         close() {
             database.close();
         },
@@ -160,6 +165,22 @@ function isReportRequester(message) {
     });
 }
 
+function isAuthorizedCommandSender(message) {
+    return isReportRequester(message);
+}
+
+function isClearHistoryCommand(text) {
+    return String(text || '').trim().toLowerCase() === '/apagar';
+}
+
+function isConfirmClearHistoryCommand(text) {
+    return String(text || '').trim().toLowerCase() === '/confirmar-apagar';
+}
+
+function isCancelClearHistoryCommand(text) {
+    return String(text || '').trim().toLowerCase() === '/cancelar-apagar';
+}
+
 function formatDailyReport(summary, date = new Date()) {
     const formattedDate = formatLocalDate(date);
     const formatCurrency = (amount) => new Intl.NumberFormat('pt-BR', {
@@ -184,6 +205,10 @@ module.exports = {
     createListHistoryStore,
     formatDailyReport,
     getMessageReceivedAt,
+    isAuthorizedCommandSender,
+    isCancelClearHistoryCommand,
+    isClearHistoryCommand,
+    isConfirmClearHistoryCommand,
     isReportCommand,
     isReportRequester,
 };

@@ -99,6 +99,13 @@ geral das listas recebidas no dia, no fuso de São Paulo. Cada lista enviada é
 contabilizada uma vez, mesmo quando várias são somadas antes da geração do PDF.
 O histórico fica salvo localmente em `data/list-history.sqlite3`.
 
+Para apagar todo o histórico, esse mesmo número pode enviar `/apagar` e depois
+`/confirmar-apagar` em até cinco minutos. Envie `/cancelar-apagar` para desistir.
+O bot informa quantos registros foram removidos.
+As confirmações de lista recebida e o envio do PDF também mostram os comandos
+`/relatorio` e `/apagar`. Ao iniciar `/apagar`, o bot informa como confirmar ou
+cancelar a exclusão.
+
 ## O que acontece depois
 
 - o bot lê a mensagem recebida via WhatsApp
