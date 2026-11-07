@@ -93,6 +93,12 @@ Depois de receber uma lista, o bot pergunta se deseja somar outra. Responda
 Responda "não" para gerar e receber o PDF com todas as listas acumuladas. O
 cabeçalho identifica as listas somadas, por exemplo: `Lista número 11/5/8`.
 
+O número autorizado `+55 13 98840-8052` também pode enviar `/relatorio` para
+receber a quantidade e a soma dos valores das listas recebidas no dia, no fuso
+de São Paulo. Cada lista enviada é contabilizada uma vez, mesmo quando várias
+são somadas antes da geração do PDF. O histórico fica salvo localmente em
+`data/list-history.sqlite3`.
+
 ## O que acontece depois
 
 - o bot lê a mensagem recebida via WhatsApp

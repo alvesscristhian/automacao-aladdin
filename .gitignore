@@ -4,3 +4,4 @@ dist/
 pdf
 auth_info/
 /pdf/*.pdf
+data/*.sqlite3*

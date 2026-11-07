@@ -15,6 +15,13 @@ const parseMessage = require('./parserService');
 const { mergeParsedLists } = require('./listMergeService');
 const generatePDF = require('./pdfService');
 const calculateTotal = require('./totalService');
+const {
+  createListHistoryStore,
+  formatDailyReport,
+  getMessageReceivedAt,
+  isReportCommand,
+  isReportRequester,
+} = require('./listHistoryService');
 
 // 👇 COLOQUE AQUI O NÚMERO DO BOT (DDI + DDD + NÚMERO)
 // Exemplo: 5513999999999
@@ -81,8 +88,11 @@ async function handleCompletedList(sender, parsed, sock) {
 }
 
 const pendingListMerges = new Map();
+let listHistory;
 
 async function startWhatsApp() {
+  listHistory = listHistory || createListHistoryStore();
+
   const { state, saveCreds } = await useMultiFileAuthState(authFolder);
   const { version } = await fetchLatestBaileysVersion();
 
@@ -185,6 +195,21 @@ async function startWhatsApp() {
 
     if (!text || !sender) return;
 
+    if (isReportCommand(text) && isReportRequester(msg)) {
+      try {
+        const summary = listHistory.getDailySummary();
+        await sock.sendMessage(sender, {
+          text: formatDailyReport(summary),
+        });
+      } catch (error) {
+        console.error('Erro ao gerar relatório diário:', error);
+        await sock.sendMessage(sender, {
+          text: 'Não foi possível gerar o relatório agora. Tente novamente.',
+        });
+      }
+      return;
+    }
+
     if (!isAllowedSender(sender)) {
       log(`Mensagem ignorada de ${sender}. Número não autorizado.`);
       return;
@@ -218,11 +243,19 @@ async function startWhatsApp() {
           });
           return;
         }
-
+        nextList.total = calculateTotal(nextList);
         const accumulatedList = mergeParsedLists(
           pending.accumulatedList,
           nextList,
         );
+        const recorded = listHistory.recordList({
+          sender,
+          messageId: msg.key.id,
+          receivedAt: getMessageReceivedAt(msg),
+          total: nextList.total,
+        });
+        if (!recorded) return;
+
         pendingListMerges.set(sender, {
           accumulatedList,
         });
@@ -242,6 +275,13 @@ async function startWhatsApp() {
         ...parsed,
         total: calculateTotal(parsed),
       };
+      const recorded = listHistory.recordList({
+        sender,
+        messageId: msg.key.id,
+        receivedAt: getMessageReceivedAt(msg),
+        total: firstList.total,
+      });
+      if (!recorded) return;
 
       pendingListMerges.set(sender, {
         accumulatedList: firstList,
