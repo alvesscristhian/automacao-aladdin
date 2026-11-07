@@ -11,7 +11,7 @@ const {
   proto,
 } = require('@whiskeysockets/baileys');
 const processList = require('../controllers/listController');
-const parseMessage = require('./parserService');
+const parseListMessage = require('./listMessageService');
 const { mergeParsedLists } = require('./listMergeService');
 const generatePDF = require('./pdfService');
 const generateDailyReportPDF = require('./dailyReportPdfService');
@@ -24,6 +24,7 @@ const {
   isCancelClearHistoryCommand,
   isClearHistoryCommand,
   isConfirmClearHistoryCommand,
+  isGreeting,
   isReportCommand,
   isReportRequester,
 } = require('./listHistoryService');
@@ -212,6 +213,13 @@ async function startWhatsApp() {
 
     if (!text || !sender) return;
 
+    if ((isAllowedSender(sender) || isAuthorizedCommandSender(msg)) && isGreeting(text)) {
+      await sock.sendMessage(sender, {
+        text: withAvailableCommands('👋 Olá! Como posso ajudar?'),
+      });
+      return;
+    }
+
     if (isAuthorizedCommandSender(msg) && isClearHistoryCommand(text)) {
       pendingHistoryDeletions.set(sender, Date.now() + HISTORY_DELETION_CONFIRMATION_MS);
       await sock.sendMessage(sender, {
@@ -310,27 +318,42 @@ async function startWhatsApp() {
           return;
         }
 
-        const nextList = parseMessage(text);
-
-        if (!hasListData(nextList)) {
+        const nextLists = parseListMessage(text)
+          .filter(hasListData)
+          .map((list) => ({
+            ...list,
+            total: calculateTotal(list),
+          }));
+        if (nextLists.length === 0) {
           await sock.sendMessage(sender, {
             text: '⚠️ Não consegui identificar a lista. Envie outra lista para somar ou responda "não" para gerar o PDF.',
           });
           return;
         }
-        nextList.total = calculateTotal(nextList);
+        const accumulatedIncomingLists = nextLists.reduce(
+          (accumulated, list) => mergeParsedLists(accumulated, list),
+          null,
+        );
         const accumulatedList = mergeParsedLists(
           pending.accumulatedList,
-          nextList,
+          accumulatedIncomingLists,
         );
-        const recorded = listHistory.recordList({
-          sender,
-          messageId: msg.key.id,
-          receivedAt: getMessageReceivedAt(msg),
-          listNumber: nextList.lista,
-          total: nextList.total,
-        });
-        if (!recorded) return;
+        const recordedCount = nextLists.reduce((count, list, index) => {
+          const recorded = listHistory.recordList({
+            sender,
+            messageId: nextLists.length === 1
+              ? msg.key.id
+              : `${msg.key.id}:list-${index + 1}`,
+            receivedAt: getMessageReceivedAt(msg),
+            listNumber: list.lista,
+            total: list.total,
+          });
+          return count + Number(recorded);
+        }, 0);
+        if (recordedCount === 0) return;
+        if (recordedCount !== nextLists.length) {
+          throw new Error('Nem todas as listas da mensagem foram registradas no histórico.');
+        }
 
         pendingListMerges.set(sender, {
           accumulatedList,
@@ -338,43 +361,58 @@ async function startWhatsApp() {
 
         await sock.sendMessage(sender, {
           text: withAvailableCommands(
-            '✅ Lista recebida e somada! Envie outra lista para somar ou responda "não" para gerar o PDF.',
+            `✅ ${nextLists.length > 1 ? 'Listas recebidas e somadas!' : 'Lista recebida e somada!'} ` +
+            'Envie outra lista para somar ou responda "não" para gerar o PDF.',
           ),
         });
         return;
       }
 
-      const parsed = parseMessage(text);
-      if (!hasListData(parsed)) {
+      const parsedLists = parseListMessage(text)
+        .filter(hasListData)
+        .map((list) => ({
+          ...list,
+          total: calculateTotal(list),
+        }));
+      if (parsedLists.length === 0) {
         return;
       }
 
-      const firstList = {
-        ...parsed,
-        total: calculateTotal(parsed),
-      };
-      const recorded = listHistory.recordList({
-        sender,
-        messageId: msg.key.id,
-        receivedAt: getMessageReceivedAt(msg),
-        listNumber: firstList.lista,
-        total: firstList.total,
-      });
-      if (!recorded) return;
+      const firstList = parsedLists.reduce(
+        (accumulated, list) => mergeParsedLists(accumulated, list),
+        null,
+      );
+      const recordedCount = parsedLists.reduce((count, list, index) => {
+        const recorded = listHistory.recordList({
+          sender,
+          messageId: parsedLists.length === 1
+            ? msg.key.id
+            : `${msg.key.id}:list-${index + 1}`,
+          receivedAt: getMessageReceivedAt(msg),
+          listNumber: list.lista,
+          total: list.total,
+        });
+        return count + Number(recorded);
+      }, 0);
+      if (recordedCount === 0) return;
+      if (recordedCount !== parsedLists.length) {
+        throw new Error('Nem todas as listas da mensagem foram registradas no histórico.');
+      }
 
       pendingListMerges.set(sender, {
         accumulatedList: firstList,
       });
 
       log(
-        `Lista ${firstList.lista || 'sem número'} recebida e aguardando confirmação: ` +
+        `${parsedLists.length} lista(s) recebida(s) e aguardando confirmação: ` +
         `${firstList.ternoGrupo.length} ternos | ` +
         `Total: R$ ${firstList.total.toFixed(2)}`,
       );
 
       await sock.sendMessage(sender, {
         text: withAvailableCommands(
-          '✅ Lista recebida! Envie outra lista para somar ou responda "não" para gerar o PDF.',
+          `✅ ${parsedLists.length > 1 ? 'Listas recebidas e somadas!' : 'Lista recebida!'} ` +
+          'Envie outra lista para somar ou responda "não" para gerar o PDF.',
         ),
       });
     } catch (error) {

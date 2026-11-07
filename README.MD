@@ -98,6 +98,12 @@ receber uma mensagem e um PDF com o total de cada número de lista e o total
 geral das listas recebidas no dia, no fuso de São Paulo. Cada lista enviada é
 contabilizada uma vez, mesmo quando várias são somadas antes da geração do PDF.
 O histórico fica salvo localmente em `data/list-history.sqlite3`.
+O comando também aceita a forma acentuada `/relatório`. Ao receber `oi`, `olá`,
+`bom dia`, `boa tarde` ou `boa noite`, o bot responde com os comandos disponíveis.
+Se várias listas numeradas forem concatenadas em uma única mensagem, cada
+cabeçalho `Lista NN` é contabilizado separadamente no relatório, embora o PDF
+de apostas continue reunindo os dados em um só arquivo. Mensagens antigas sem
+número de lista salvo não podem ser divididas retroativamente.
 
 Para apagar todo o histórico, esse mesmo número pode enviar `/apagar` e depois
 `/confirmar-apagar` em até cinco minutos. Envie `/cancelar-apagar` para desistir.

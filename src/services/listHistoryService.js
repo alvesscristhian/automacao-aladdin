@@ -145,7 +145,25 @@ function getMessageReceivedAt(message) {
 }
 
 function isReportCommand(text) {
-    return String(text || '').trim().toLowerCase() === '/relatorio';
+    const normalized = String(text || '')
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+
+    return normalized === '/relatorio';
+}
+
+function isGreeting(text) {
+    const normalized = String(text || '')
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[!.?,]+$/g, '')
+        .trim();
+
+    return ['oi', 'ola', 'bom dia', 'boa tarde', 'boa noite'].includes(normalized);
 }
 
 function isReportRequester(message) {
@@ -209,6 +227,7 @@ module.exports = {
     isCancelClearHistoryCommand,
     isClearHistoryCommand,
     isConfirmClearHistoryCommand,
+    isGreeting,
     isReportCommand,
     isReportRequester,
 };

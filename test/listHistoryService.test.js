@@ -12,6 +12,7 @@ const {
     isCancelClearHistoryCommand,
     isClearHistoryCommand,
     isConfirmClearHistoryCommand,
+    isGreeting,
     isReportCommand,
     isReportRequester,
 } = require('../src/services/listHistoryService');
@@ -183,6 +184,7 @@ test('clears all saved list history when requested', () => {
 
 test('recognizes the report command only from the authorized direct number', () => {
     assert.equal(isReportCommand('  /RELATORIO '), true);
+    assert.equal(isReportCommand('/relatório'), true);
     assert.equal(isReportCommand('/relatorio hoje'), false);
     assert.equal(isReportRequester({
         key: { remoteJid: '5513988408052@s.whatsapp.net' },
@@ -202,6 +204,14 @@ test('recognizes the report command only from the authorized direct number', () 
     assert.equal(isReportRequester({
         key: { remoteJid: '5513999999999@s.whatsapp.net' },
     }), false);
+});
+
+test('recognizes greetings with and without accents', () => {
+    assert.equal(isGreeting('oi'), true);
+    assert.equal(isGreeting('Olá!'), true);
+    assert.equal(isGreeting('ola?'), true);
+    assert.equal(isGreeting('bom dia'), true);
+    assert.equal(isGreeting('oi, tudo bem?'), false);
 });
 
 test('recognizes clear-history commands only for the authorized direct number', () => {
