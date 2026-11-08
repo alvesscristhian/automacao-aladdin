@@ -263,10 +263,14 @@ function formatFederalResultReport(result, hits, { uncheckableListCount = 0 } = 
     );
     const hitLines = hits.length === 0
         ? ['Nenhuma aposta detalhada dessa data foi premiada.']
-        : hits.flatMap((hit) => {
+        : hits.flatMap((hit, index) => {
             const list = hit.listNumber
                 ? `Lista ${hit.listNumber}`
                 : 'Lista sem número';
+            const separatorLines = [
+                '---------------------------------------------------',
+                ...(index < hits.length - 1 ? [''] : []),
+            ];
 
             if (hit.modality === 'terno_grupo') {
                 const groups = hit.groups.join('/');
@@ -274,7 +278,6 @@ function formatFederalResultReport(result, hits, { uncheckableListCount = 0 } = 
                     .map((prize) => `${prize.position}º ${prize.animal}`)
                     .join(', ');
                 return [
-                    `---------------------------------------------------`, 
                     `✅ ${list}`,
                     `Terno: ${groups}`,
                     `Tipo: Terno de grupo`,
@@ -282,7 +285,7 @@ function formatFederalResultReport(result, hits, { uncheckableListCount = 0 } = 
                     `Valor apostado: R$ ${formatCurrencyCents(hit.stakePerPrizeCents)}`,
                     `Premiação: (R$ ${formatCurrencyCents(hit.stakePerPrizeCents)} ` +
                         `× ${hit.rate}) - R$ ${formatCurrencyCents(hit.payoutCents)}`,
-                    `---------------------------------------------------`, 
+                    ...separatorLines,
                 ];
             }
 
@@ -294,6 +297,7 @@ function formatFederalResultReport(result, hits, { uncheckableListCount = 0 } = 
                 `Valor apostado nessa posição: R$ ${formatCurrencyCents(hit.stakePerPrizeCents)}`,
                 `Premiação: (R$ ${formatCurrencyCents(hit.stakePerPrizeCents)} ` +
                     `× ${hit.rate}) - R$ ${formatCurrencyCents(hit.payoutCents)}`,
+                ...separatorLines,
             ];
         });
     const totalPayoutCents = hits.reduce((total, hit) => total + hit.payoutCents, 0);

@@ -222,6 +222,34 @@ test('formats results and estimated winnings in Brazilian Portuguese', () => {
     assert.doesNotMatch(report, /123221|Grupo \d+ -/);
     assert.match(report, /Lista 01/);
     assert.match(report, /Premiação: \(R\$ 3,00 × 800\) - R\$ 2\.400,00/);
+    assert.ok(report.includes([
+        'Premiação: (R$ 3,00 × 800) - R$ 2.400,00',
+        '---------------------------------------------------',
+        '',
+        'Valor total',
+    ].join('\n')));
+    const consecutiveHits = checkFederalBets(result, [
+        {
+            listNumber: '01',
+            modality: 'centena',
+            number: '221',
+            prizeStart: 1,
+            prizeEnd: 1,
+            stakeCents: 300,
+        },
+        {
+            listNumber: '02',
+            modality: 'centena',
+            number: '221',
+            prizeStart: 1,
+            prizeEnd: 1,
+            stakeCents: 300,
+        },
+    ]);
+    assert.match(
+        formatFederalResultReport(result, consecutiveHits),
+        /---------------------------------------------------\n\n✅ Lista 02/,
+    );
     assert.match(report, /Valor total das premiações: R\$ 2\.400,00/);
     assert.match(formatFederalResultReport(result, []), /Nenhuma aposta.*premiada/);
     assert.match(
