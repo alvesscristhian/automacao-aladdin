@@ -7,6 +7,25 @@ function getSectionByDigits(number) {
     return null;
 }
 
+function getPrizePositions(line) {
+    const range = line.match(
+        /(\d+)\s*[º°o]?\s*(?:ao|ate|até|-)\s*(\d+)\s*[º°o]?\s*pr[eê]mios?/i,
+    );
+    if (range) {
+        const firstPrize = Number(range[1]);
+        const lastPrize = Number(range[2]);
+        return lastPrize >= firstPrize
+            ? { prizeStart: firstPrize, prizeEnd: lastPrize }
+            : null;
+    }
+
+    const singlePrize = line.match(/(\d+)\s*[º°]\s*pr[eê]mios?/i);
+    if (!singlePrize) return null;
+
+    const prize = Number(singlePrize[1]);
+    return { prizeStart: prize, prizeEnd: prize };
+}
+
 module.exports = function parseMessage(message) {
     const result = {
         lista: null,
@@ -38,6 +57,8 @@ module.exports = function parseMessage(message) {
         return {
             prizeCount: lastPrize - firstPrize + 1,
             baseValue: Number(unitValue[1].replace(',', '.')),
+            prizeStart: firstPrize,
+            prizeEnd: lastPrize,
         };
     }
 
@@ -49,9 +70,14 @@ module.exports = function parseMessage(message) {
     let currentSection = null;
     let pendingGroupValue = null;
     let repeatedBet = null;
+    let currentPrizePositions = null;
 
     for (const line of lines) {
         const normalizedLine = line.toLowerCase();
+        const linePrizePositions = getPrizePositions(line);
+        if (linePrizePositions) {
+            currentPrizePositions = linePrizePositions;
+        }
 
         const groupOnlyMatch = line.match(
             /^([^/\s]+\s*\/\s*[^/\s]+\s*\/\s*[^/\s]+)\s*\.?$/i,
@@ -85,6 +111,8 @@ module.exports = function parseMessage(message) {
             if (number) {
                 result.lista = Number(number[0]);
             }
+            currentPrizePositions = linePrizePositions;
+            repeatedBet = null;
             if (normalizedLine.includes('dezena')) {
                 currentSection = 'dezena';
             } else if (normalizedLine.includes('centena')) {
@@ -102,24 +130,28 @@ module.exports = function parseMessage(message) {
 
         if (normalizedLine === 'dezena' || normalizedLine.includes('dezena')) {
             currentSection = 'dezena';
+            currentPrizePositions = linePrizePositions;
             repeatedBet = getRepeatedBet(line);
             continue;
         }
 
         if (normalizedLine === 'centena' || normalizedLine.includes('centena')) {
             currentSection = 'centena';
+            currentPrizePositions = linePrizePositions;
             repeatedBet = getRepeatedBet(line);
             continue;
         }
 
         if (normalizedLine === 'milhar' || normalizedLine.includes('milhar')) {
             currentSection = 'milhar';
+            currentPrizePositions = linePrizePositions;
             repeatedBet = getRepeatedBet(line);
             continue;
         }
 
         if (normalizedLine.includes('terno de grupo')) {
             currentSection = 'ternoGrupo';
+            currentPrizePositions = null;
             repeatedBet = null;
             continue;
         }
@@ -184,6 +216,17 @@ module.exports = function parseMessage(message) {
             if (explicitValue === null && repeatedBet) {
                 item.baseValue = repeatedBet.baseValue;
                 item.prizeCount = repeatedBet.prizeCount;
+            }
+            const prizePositions = linePrizePositions || currentPrizePositions ||
+                (repeatedBet
+                    ? {
+                        prizeStart: repeatedBet.prizeStart,
+                        prizeEnd: repeatedBet.prizeEnd,
+                    }
+                    : null);
+            if (prizePositions) {
+                item.prizeStart = prizePositions.prizeStart;
+                item.prizeEnd = prizePositions.prizeEnd;
             }
 
             const section = getSectionByDigits(number) || currentSection;

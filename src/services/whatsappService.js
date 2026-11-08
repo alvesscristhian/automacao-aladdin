@@ -17,6 +17,11 @@ const generatePDF = require('./pdfService');
 const generateDailyReportPDF = require('./dailyReportPdfService');
 const calculateTotal = require('./totalService');
 const {
+  checkFederalBets,
+  fetchLatestFederalResult,
+  formatFederalResultReport,
+} = require('./federalResultService');
+const {
   createListHistoryStore,
   formatDailyReport,
   getMessageReceivedAt,
@@ -26,6 +31,7 @@ const {
   isConfirmClearHistoryCommand,
   isGreeting,
   isReportCommand,
+  isResultCommand,
   isReportRequester,
 } = require('./listHistoryService');
 
@@ -45,6 +51,7 @@ const AVAILABLE_COMMANDS = [
   '',
   '📌 Comandos disponíveis:',
   '📊 /relatorio — gerar o relatório do dia.',
+  '🎯 /resultado — consultar o resultado da Federal e conferir as listas.',
   '🧹 /apagar — apagar o histórico.',
 ].join('\n');
 
@@ -91,6 +98,29 @@ function hasListData(parsed = {}) {
     (parsed.ternoGrupo && parsed.ternoGrupo.length > 0);
 
   return Boolean(parsed.lista !== null && parsed.lista !== undefined) || hasSections;
+}
+
+function getListBets(parsed) {
+  const bets = [];
+  for (const modality of ['dezena', 'centena', 'milhar']) {
+    for (const item of parsed[modality] || []) {
+      bets.push({
+        modality,
+        number: item.number,
+        prizeStart: item.prizeStart ?? 1,
+        prizeEnd: item.prizeEnd ?? item.prizeStart ?? 1,
+        value: item.value,
+      });
+    }
+  }
+  for (const item of parsed.ternoGrupo || []) {
+    bets.push({
+      modality: 'terno_grupo',
+      groups: item.group.split('/').map((group) => group.trim()),
+      value: item.value,
+    });
+  }
+  return bets;
 }
 
 async function handleCompletedList(sender, parsed, sock) {
@@ -291,6 +321,25 @@ async function startWhatsApp() {
       return;
     }
 
+    if (isResultCommand(text) && isReportRequester(msg)) {
+      try {
+        const result = await fetchLatestFederalResult();
+        const bets = listHistory.getBets(result.localDate);
+        const hits = checkFederalBets(result, bets);
+        await sock.sendMessage(sender, {
+          text: formatFederalResultReport(result, hits, {
+            uncheckableListCount: listHistory.getUncheckableListCount(result.localDate),
+          }),
+        });
+      } catch (error) {
+        console.error('Erro ao consultar resultado da Loteria Federal:', error);
+        await sock.sendMessage(sender, {
+          text: '❌ Não foi possível consultar o resultado da Federal agora. Tente novamente.',
+        });
+      }
+      return;
+    }
+
     if (!isAllowedSender(sender)) {
       log(`Mensagem ignorada de ${sender}. Número não autorizado.`);
       return;
@@ -347,6 +396,7 @@ async function startWhatsApp() {
             receivedAt: getMessageReceivedAt(msg),
             listNumber: list.lista,
             total: list.total,
+            bets: getListBets(list),
           });
           return count + Number(recorded);
         }, 0);
@@ -391,6 +441,7 @@ async function startWhatsApp() {
           receivedAt: getMessageReceivedAt(msg),
           listNumber: list.lista,
           total: list.total,
+          bets: getListBets(list),
         });
         return count + Number(recorded);
       }, 0);

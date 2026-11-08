@@ -105,6 +105,25 @@ cabeçalho `Lista NN` é contabilizado separadamente no relatório, embora o PDF
 de apostas continue reunindo os dados em um só arquivo. Mensagens antigas sem
 número de lista salvo não podem ser divididas retroativamente.
 
+Esse mesmo número autorizado pode enviar `/resultado` para consultar o último
+resultado publicado da Loteria Federal diretamente no endpoint GET da
+[CAIXA](https://servicebus2.caixa.gov.br/portaldeloterias/api/federal). A
+consulta é feita quando o comando é solicitado; ela não monitora nem notifica
+automaticamente a publicação de um novo sorteio. O bot mostra o concurso, a
+data e os cinco números sorteados, e confere as apostas salvas:
+dezena × 80, centena × 800, milhar × 8000 e terno de grupo × 150. Apostas com
+posição indicada são conferidas naquela posição; sem posição, no 1º prêmio.
+Para intervalos de prêmios, o valor apostado é dividido entre as posições e
+cada acerto é calculado separadamente. Os valores enviados pelo comando são
+estimativas conforme essas cotações. A conferência considera somente listas
+recebidas na data de apuração do resultado; listas sem detalhes de apostas são
+indicadas como não conferidas.
+
+Além do total da lista, o SQLite armazena cada aposta, sua modalidade, número ou
+grupos, valor e posição ou intervalo de prêmios. O detalhe das apostas só fica
+disponível para listas recebidas após essa atualização; os registros antigos
+continuam no relatório de totais, mas não podem ser conferidos retroativamente.
+
 Para apagar todo o histórico, esse mesmo número pode enviar `/apagar` e depois
 `/confirmar-apagar` em até cinco minutos. Envie `/cancelar-apagar` para desistir.
 O bot informa quantos registros foram removidos.

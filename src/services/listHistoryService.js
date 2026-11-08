@@ -28,6 +28,7 @@ function createListHistoryStore(
 
     const database = new Database(databasePath);
     database.pragma('journal_mode = WAL');
+    database.pragma('foreign_keys = ON');
     database.exec(`
         CREATE TABLE IF NOT EXISTS received_lists (
             sender TEXT NOT NULL,
@@ -37,6 +38,26 @@ function createListHistoryStore(
             list_number TEXT,
             total_cents INTEGER NOT NULL,
             PRIMARY KEY (sender, message_id)
+        )
+    `);
+    database.exec(`
+        CREATE TABLE IF NOT EXISTS list_bets (
+            sender TEXT NOT NULL,
+            message_id TEXT NOT NULL,
+            bet_index INTEGER NOT NULL,
+            list_number TEXT,
+            modality TEXT NOT NULL CHECK (
+                modality IN ('dezena', 'centena', 'milhar', 'terno_grupo')
+            ),
+            bet_number TEXT,
+            groups_json TEXT,
+            prize_start INTEGER,
+            prize_end INTEGER,
+            stake_cents INTEGER NOT NULL,
+            PRIMARY KEY (sender, message_id, bet_index),
+            FOREIGN KEY (sender, message_id)
+                REFERENCES received_lists (sender, message_id)
+                ON DELETE CASCADE
         )
     `);
 
@@ -62,6 +83,43 @@ function createListHistoryStore(
             @totalCents
         )
     `);
+    const insertBet = database.prepare(`
+        INSERT INTO list_bets (
+            sender,
+            message_id,
+            bet_index,
+            list_number,
+            modality,
+            bet_number,
+            groups_json,
+            prize_start,
+            prize_end,
+            stake_cents
+        ) VALUES (
+            @sender,
+            @messageId,
+            @betIndex,
+            @listNumber,
+            @modality,
+            @number,
+            @groups,
+            @prizeStart,
+            @prizeEnd,
+            @stakeCents
+        )
+    `);
+    const insertListWithBets = database.transaction((listValues, bets) => {
+        const result = insertList.run(listValues);
+        if (result.changes === 0) return false;
+
+        bets.forEach((bet) => insertBet.run({
+            ...bet,
+            sender: listValues.sender,
+            messageId: listValues.messageId,
+            listNumber: listValues.listNumber,
+        }));
+        return true;
+    });
     const selectDailyLists = database.prepare(`
         SELECT list_number AS listNumber, SUM(total_cents) AS totalCents, COUNT(*) AS count
         FROM received_lists
@@ -72,10 +130,54 @@ function createListHistoryStore(
             CAST(list_number AS INTEGER),
             list_number
     `);
+    const selectBets = database.prepare(`
+        SELECT
+            sender,
+            message_id AS messageId,
+            list_number AS listNumber,
+            modality,
+            bet_number AS number,
+            groups_json AS groupsJson,
+            prize_start AS prizeStart,
+            prize_end AS prizeEnd,
+            stake_cents AS stakeCents
+        FROM list_bets
+        ORDER BY rowid
+    `);
+    const selectBetsByDate = database.prepare(`
+        SELECT
+            list_bets.sender,
+            list_bets.message_id AS messageId,
+            list_bets.list_number AS listNumber,
+            list_bets.modality,
+            list_bets.bet_number AS number,
+            list_bets.groups_json AS groupsJson,
+            list_bets.prize_start AS prizeStart,
+            list_bets.prize_end AS prizeEnd,
+            list_bets.stake_cents AS stakeCents
+        FROM list_bets
+        JOIN received_lists
+            ON received_lists.sender = list_bets.sender
+            AND received_lists.message_id = list_bets.message_id
+        WHERE received_lists.local_date = ?
+        ORDER BY list_bets.rowid
+    `);
+    const countUncheckableLists = database.prepare(`
+        SELECT COUNT(*) AS count
+        FROM received_lists
+        WHERE local_date = ?
+            AND NOT EXISTS (
+                SELECT 1
+                FROM list_bets
+                WHERE list_bets.sender = received_lists.sender
+                    AND list_bets.message_id = received_lists.message_id
+            )
+    `);
+    const countBets = database.prepare('SELECT COUNT(*) AS count FROM list_bets');
     const deleteAllLists = database.prepare('DELETE FROM received_lists');
 
     return {
-        recordList({ sender, messageId, receivedAt, listNumber, total }) {
+        recordList({ sender, messageId, receivedAt, listNumber, total, bets = [] }) {
             if (!sender || !messageId) {
                 throw new Error('O remetente e o ID da mensagem são obrigatórios.');
             }
@@ -92,7 +194,78 @@ function createListHistoryStore(
                 throw new Error('O total da lista é inválido.');
             }
 
-            const result = insertList.run({
+            if (!Array.isArray(bets)) {
+                throw new Error('As apostas da lista devem ser informadas em uma lista.');
+            }
+
+            const normalizedBets = bets.map((bet, betIndex) => {
+                const modalities = new Set([
+                    'dezena',
+                    'centena',
+                    'milhar',
+                    'terno_grupo',
+                ]);
+                if (!modalities.has(bet.modality)) {
+                    throw new Error(`Modalidade de aposta inválida: ${bet.modality}.`);
+                }
+
+                const stake = Number(bet.value);
+                if (!Number.isFinite(stake) || stake < 0) {
+                    throw new Error('O valor de uma aposta é inválido.');
+                }
+                const stakeCents = Math.round(stake * 100);
+                if (!Number.isSafeInteger(stakeCents)) {
+                    throw new Error('O valor de uma aposta excede o limite permitido.');
+                }
+
+                if (bet.modality === 'terno_grupo') {
+                    const groups = Array.isArray(bet.groups)
+                        ? bet.groups.map((group) => String(group).trim())
+                        : String(bet.group || '').split('/').map((group) => group.trim());
+                    if (groups.length !== 3 || groups.some((group) => !group)) {
+                        throw new Error('O terno deve conter exatamente três grupos.');
+                    }
+
+                    return {
+                        betIndex,
+                        modality: bet.modality,
+                        number: null,
+                        groups: JSON.stringify(groups),
+                        prizeStart: null,
+                        prizeEnd: null,
+                        stakeCents,
+                    };
+                }
+
+                const number = String(bet.number || '').replace(/\*/g, '');
+                if (!/^\d+$/.test(number)) {
+                    throw new Error('O número da aposta é inválido.');
+                }
+
+                const prizeStart = Number(bet.prizeStart ?? 1);
+                const prizeEnd = Number(bet.prizeEnd ?? prizeStart);
+                if (
+                    !Number.isInteger(prizeStart) ||
+                    !Number.isInteger(prizeEnd) ||
+                    prizeStart < 1 ||
+                    prizeEnd > 5 ||
+                    prizeEnd < prizeStart
+                ) {
+                    throw new Error('A posição do prêmio deve estar entre o 1º e o 5º.');
+                }
+
+                return {
+                    betIndex,
+                    modality: bet.modality,
+                    number,
+                    groups: null,
+                    prizeStart,
+                    prizeEnd,
+                    stakeCents,
+                };
+            });
+
+            return insertListWithBets({
                 sender,
                 messageId,
                 receivedAt: date.toISOString(),
@@ -101,9 +274,7 @@ function createListHistoryStore(
                     ? null
                     : String(listNumber).padStart(2, '0'),
                 totalCents: Math.round(amount * 100),
-            });
-
-            return result.changes > 0;
+            }, normalizedBets);
         },
 
         getDailySummary(date = new Date()) {
@@ -125,6 +296,31 @@ function createListHistoryStore(
 
         clearHistory() {
             return Number(deleteAllLists.run().changes);
+        },
+
+        getBets(localDate) {
+            const rows = localDate
+                ? selectBetsByDate.all(localDate)
+                : selectBets.all();
+            return rows.map((bet) => ({
+                sender: bet.sender,
+                messageId: bet.messageId,
+                listNumber: bet.listNumber,
+                modality: bet.modality,
+                number: bet.number,
+                groups: bet.groupsJson ? JSON.parse(bet.groupsJson) : null,
+                prizeStart: bet.prizeStart,
+                prizeEnd: bet.prizeEnd,
+                stakeCents: Number(bet.stakeCents),
+            }));
+        },
+
+        getUncheckableListCount(localDate) {
+            return Number(countUncheckableLists.get(localDate).count);
+        },
+
+        getBetCount() {
+            return Number(countBets.get().count);
         },
 
         close() {
@@ -152,6 +348,10 @@ function isReportCommand(text) {
         .replace(/[\u0300-\u036f]/g, '');
 
     return normalized === '/relatorio';
+}
+
+function isResultCommand(text) {
+    return String(text || '').trim().toLowerCase() === '/resultado';
 }
 
 function isGreeting(text) {
@@ -229,5 +429,6 @@ module.exports = {
     isConfirmClearHistoryCommand,
     isGreeting,
     isReportCommand,
+    isResultCommand,
     isReportRequester,
 };

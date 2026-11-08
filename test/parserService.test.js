@@ -54,3 +54,43 @@ Centena
     );
     assert.equal(calculateTotal(parsed), 7.5);
 });
+
+test('preserves explicit prize positions and ranges on each bet', () => {
+    const parsed = parseMessage(`Lista número 08
+
+Centena no 1° prêmio
+221*** 3,00 reais
+
+Dezena do 2° ao 5° prêmio, 10,00 reais em cada
+21***`);
+
+    assert.deepEqual(parsed.centena[0], {
+        number: '221***',
+        value: 3,
+        prizeStart: 1,
+        prizeEnd: 1,
+    });
+    assert.deepEqual(parsed.dezena[0], {
+        number: '21***',
+        value: 40,
+        baseValue: 10,
+        prizeCount: 4,
+        prizeStart: 2,
+        prizeEnd: 5,
+    });
+});
+
+test('does not carry a prize range from one modality section into the next', () => {
+    const parsed = parseMessage(`Lista número 09
+
+Centena do 2° ao 5° prêmio
+221*** 3,00 reais
+
+Dezena
+21*** 2,00 reais`);
+
+    assert.equal(parsed.centena[0].prizeStart, 2);
+    assert.equal(parsed.centena[0].prizeEnd, 5);
+    assert.equal(parsed.dezena[0].prizeStart, undefined);
+    assert.equal(parsed.dezena[0].prizeEnd, undefined);
+});

@@ -14,6 +14,7 @@ const {
     isConfirmClearHistoryCommand,
     isGreeting,
     isReportCommand,
+    isResultCommand,
     isReportRequester,
 } = require('../src/services/listHistoryService');
 
@@ -169,9 +170,17 @@ test('clears all saved list history when requested', () => {
             receivedAt: date,
             listNumber: 1,
             total: 15,
+            bets: [{
+                modality: 'centena',
+                number: '221***',
+                prizeStart: 1,
+                prizeEnd: 1,
+                value: 3,
+            }],
         });
 
         assert.equal(store.clearHistory(), 1);
+        assert.equal(store.getBetCount(), 0);
         assert.deepEqual(store.getDailySummary(date), {
             count: 0,
             lists: [],
@@ -186,6 +195,8 @@ test('recognizes the report command only from the authorized direct number', () 
     assert.equal(isReportCommand('  /RELATORIO '), true);
     assert.equal(isReportCommand('/relatório'), true);
     assert.equal(isReportCommand('/relatorio hoje'), false);
+    assert.equal(isResultCommand(' /RESULTADO '), true);
+    assert.equal(isResultCommand('/resultado hoje'), false);
     assert.equal(isReportRequester({
         key: { remoteJid: '5513988408052@s.whatsapp.net' },
     }), true);
@@ -204,6 +215,148 @@ test('recognizes the report command only from the authorized direct number', () 
     assert.equal(isReportRequester({
         key: { remoteJid: '5513999999999@s.whatsapp.net' },
     }), false);
+});
+
+test('stores bets atomically with their list and ignores duplicate messages', () => {
+    withStore((store) => {
+        const receivedAt = new Date('2026-11-08T02:30:00.000Z');
+        const bets = [
+            {
+                modality: 'centena',
+                number: '221***',
+                value: 3,
+            },
+            {
+                modality: 'dezena',
+                number: '21***',
+                prizeStart: 2,
+                prizeEnd: 5,
+                value: 10,
+            },
+            {
+                modality: 'terno_grupo',
+                groups: ['Camelo', 'Macaco', 'Vaca'],
+                value: 100,
+            },
+        ];
+
+        assert.equal(store.recordList({
+            sender: 'sender-a',
+            messageId: 'message-1',
+            receivedAt,
+            listNumber: 1,
+            total: 113,
+            bets,
+        }), true);
+        assert.equal(store.getBetCount(), 3);
+        assert.deepEqual(
+            store.getBets().map(({ listNumber, modality, number, groups, prizeStart, prizeEnd, stakeCents }) => ({
+                listNumber,
+                modality,
+                number,
+                groups,
+                prizeStart,
+                prizeEnd,
+                stakeCents,
+            })),
+            [
+                {
+                    listNumber: '01',
+                    modality: 'centena',
+                    number: '221',
+                    groups: null,
+                    prizeStart: 1,
+                    prizeEnd: 1,
+                    stakeCents: 300,
+                },
+                {
+                    listNumber: '01',
+                    modality: 'dezena',
+                    number: '21',
+                    groups: null,
+                    prizeStart: 2,
+                    prizeEnd: 5,
+                    stakeCents: 1000,
+                },
+                {
+                    listNumber: '01',
+                    modality: 'terno_grupo',
+                    number: null,
+                    groups: ['Camelo', 'Macaco', 'Vaca'],
+                    prizeStart: null,
+                    prizeEnd: null,
+                    stakeCents: 10000,
+                },
+            ],
+        );
+        assert.equal(store.recordList({
+            sender: 'sender-a',
+            messageId: 'message-1',
+            receivedAt,
+            listNumber: 1,
+            total: 113,
+            bets,
+        }), false);
+        assert.equal(store.getBetCount(), 3);
+
+        assert.throws(() => store.recordList({
+            sender: 'sender-a',
+            messageId: 'message-2',
+            receivedAt,
+            listNumber: 2,
+            total: 3,
+            bets: [{
+                modality: 'centena',
+                number: '123***',
+                prizeStart: 0,
+                prizeEnd: 1,
+                value: 3,
+            }],
+        }), /posição do prêmio/i);
+        assert.equal(store.getDailySummary(receivedAt).count, 1);
+        assert.equal(store.getBetCount(), 3);
+    });
+});
+
+test('filters bet details by the Federal draw date', () => {
+    withStore((store) => {
+        store.recordList({
+            sender: 'sender-a',
+            messageId: 'same-day',
+            receivedAt: new Date('2026-11-08T02:30:00.000Z'),
+            listNumber: 1,
+            total: 3,
+            bets: [{
+                modality: 'centena',
+                number: '221***',
+                value: 3,
+            }],
+        });
+        store.recordList({
+            sender: 'sender-a',
+            messageId: 'same-day-without-details',
+            receivedAt: new Date('2026-11-08T02:35:00.000Z'),
+            listNumber: 2,
+            total: 10,
+        });
+        store.recordList({
+            sender: 'sender-a',
+            messageId: 'previous-day',
+            receivedAt: new Date('2026-11-07T02:00:00.000Z'),
+            listNumber: 3,
+            total: 5,
+            bets: [{
+                modality: 'dezena',
+                number: '21***',
+                value: 5,
+            }],
+        });
+
+        assert.deepEqual(store.getBets('2026-11-07').map(({ listNumber }) => listNumber), ['01']);
+        assert.equal(store.getUncheckableListCount('2026-11-07'), 1);
+        assert.deepEqual(store.getBets('2026-11-06').map(({ listNumber }) => listNumber), ['03']);
+        assert.equal(store.getUncheckableListCount('2026-11-06'), 0);
+    });
 });
 
 test('recognizes greetings with and without accents', () => {
