@@ -274,6 +274,7 @@ function formatFederalResultReport(result, hits, { uncheckableListCount = 0 } = 
                     .map((prize) => `${prize.position}º ${prize.animal}`)
                     .join(', ');
                 return [
+                    `---------------------------------------------------`, 
                     `✅ ${list}`,
                     `Terno: ${groups}`,
                     `Tipo: Terno de grupo`,
@@ -281,6 +282,7 @@ function formatFederalResultReport(result, hits, { uncheckableListCount = 0 } = 
                     `Valor apostado: R$ ${formatCurrencyCents(hit.stakePerPrizeCents)}`,
                     `Premiação: (R$ ${formatCurrencyCents(hit.stakePerPrizeCents)} ` +
                         `× ${hit.rate}) - R$ ${formatCurrencyCents(hit.payoutCents)}`,
+                    `---------------------------------------------------`, 
                 ];
             }
 
