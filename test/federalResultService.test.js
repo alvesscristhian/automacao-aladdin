@@ -2,8 +2,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
     FEDERAL_RESULT_URL,
+    FEDERAL_RESULT_RELAY_URL,
     checkFederalBets,
     fetchLatestFederalResult,
+    fetchGceIdentityToken,
     formatFederalResultReport,
     getGroupForResult,
     normalizeFederalResult,
@@ -54,27 +56,59 @@ test('rejects incomplete or invalid Federal API responses', () => {
 
 test('fetches the latest result through the configured endpoint', async () => {
     let request;
+    let tokenAudience;
     const result = await fetchLatestFederalResult({
+        getIdentityToken: async (audience) => {
+            tokenAudience = audience;
+            return 'identity-token';
+        },
         get: async (...args) => {
             request = args;
             return { data: apiResult };
         },
     });
 
-    assert.equal(FEDERAL_RESULT_URL, 'https://api.guidi.dev.br/loteria/federal/ultimo');
+    assert.equal(FEDERAL_RESULT_RELAY_URL, 'https://federal-relay-offxt52mhq-rj.a.run.app');
+    assert.equal(FEDERAL_RESULT_URL, `${FEDERAL_RESULT_RELAY_URL}/federal`);
+    assert.equal(tokenAudience, FEDERAL_RESULT_RELAY_URL);
     assert.deepEqual(request, [
         FEDERAL_RESULT_URL,
         {
             timeout: 10000,
             headers: {
                 Accept: 'application/json',
-                Origin: 'https://loterias.caixa.gov.br',
-                Referer: 'https://loterias.caixa.gov.br/',
-                'User-Agent': 'Mozilla/5.0',
+                Authorization: 'Bearer identity-token',
             },
         },
     ]);
     assert.equal(result.contestNumber, 6055);
+});
+
+test('gets a Cloud Run identity token from the VM metadata server', async () => {
+    let request;
+    const token = await fetchGceIdentityToken(
+        FEDERAL_RESULT_RELAY_URL,
+        async (...args) => {
+            request = args;
+            return { data: 'identity-token\n' };
+        },
+    );
+
+    assert.equal(token, 'identity-token');
+    assert.deepEqual(request, [
+        'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity',
+        {
+            params: {
+                audience: FEDERAL_RESULT_RELAY_URL,
+                format: 'full',
+            },
+            timeout: 5000,
+            headers: {
+                'Metadata-Flavor': 'Google',
+            },
+            responseType: 'text',
+        },
+    ]);
 });
 
 test('checks number bets at their positions and allocates range stakes in cents', () => {

@@ -1,7 +1,8 @@
 const axios = require('axios');
 
-const FEDERAL_RESULT_URL =
-    'https://api.guidi.dev.br/loteria/federal/ultimo';
+const FEDERAL_RESULT_RELAY_URL =
+    'https://federal-relay-offxt52mhq-rj.a.run.app';
+const FEDERAL_RESULT_URL = `${FEDERAL_RESULT_RELAY_URL}/federal`;
 const PRIZE_RATES = {
     dezena: 80,
     centena: 800,
@@ -108,17 +109,41 @@ function normalizeFederalResult(data) {
     };
 }
 
+async function fetchGceIdentityToken(audience, get = axios.get) {
+    const response = await get(
+        'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity',
+        {
+            params: {
+                audience,
+                format: 'full',
+            },
+            timeout: 5000,
+            headers: {
+                'Metadata-Flavor': 'Google',
+            },
+            responseType: 'text',
+        },
+    );
+
+    if (typeof response.data !== 'string' || response.data.trim() === '') {
+        throw new Error('O servidor de metadados não retornou um token de identidade válido.');
+    }
+
+    return response.data.trim();
+}
+
 async function fetchLatestFederalResult({
     get = axios.get,
+    getIdentityToken = fetchGceIdentityToken,
     url = FEDERAL_RESULT_URL,
+    audience = FEDERAL_RESULT_RELAY_URL,
 } = {}) {
+    const identityToken = await getIdentityToken(audience);
     const response = await get(url, {
         timeout: 10000,
         headers: {
             Accept: 'application/json',
-            Origin: 'https://loterias.caixa.gov.br',
-            Referer: 'https://loterias.caixa.gov.br/',
-            'User-Agent': 'Mozilla/5.0',
+            Authorization: `Bearer ${identityToken}`,
         },
     });
     return normalizeFederalResult(response.data);
@@ -292,8 +317,10 @@ function formatFederalResultReport(result, hits, { uncheckableListCount = 0 } = 
 
 module.exports = {
     FEDERAL_RESULT_URL,
+    FEDERAL_RESULT_RELAY_URL,
     checkFederalBets,
     fetchLatestFederalResult,
+    fetchGceIdentityToken,
     formatCurrencyCents,
     formatFederalResultReport,
     getGroupForResult,

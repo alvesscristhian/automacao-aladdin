@@ -106,9 +106,11 @@ de apostas continue reunindo os dados em um só arquivo. Mensagens antigas sem
 número de lista salvo não podem ser divididas retroativamente.
 
 Esse mesmo número autorizado pode enviar `resultado` para consultar o último
-resultado publicado da Loteria Federal diretamente no endpoint GET da
+resultado publicado da Loteria Federal. O bot consulta um relay privado no
+Cloud Run, que busca o resultado na
 [API de resultados da Loteria da Caixa](https://api.guidi.dev.br/loteria/federal/ultimo).
-A consulta é feita quando o comando é solicitado; ela não monitora nem
+A VM precisa ter uma conta de serviço com permissão `roles/run.invoker` no
+relay. A consulta é feita quando o comando é solicitado; ela não monitora nem
 notifica automaticamente a publicação de um novo sorteio. O bot mostra o
 concurso, a data e os cinco números sorteados, e confere as apostas salvas:
 dezena × 80, centena × 800, milhar × 8000 e terno de grupo × 150. Apostas com

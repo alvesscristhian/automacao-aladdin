@@ -12,16 +12,20 @@ acertada e o valor estimado da premiação.
 
 ## API de resultados
 
-Consultar o endpoint GET público da API de resultados da Loteria da Caixa:
+O bot consulta o relay privado no Cloud Run, que encaminha a solicitação para
+o endpoint GET público da API de resultados da Loteria da Caixa:
 
 ```text
-https://api.guidi.dev.br/loteria/federal/ultimo
+https://federal-relay-offxt52mhq-rj.a.run.app/federal
 ```
 
-Fazer a requisição somente quando o usuário autorizado enviar `resultado`.
-Isso consulta o resultado mais recente disponível na API, sem polling ou
-notificações automáticas. Tratar timeouts, indisponibilidade, alteração de
-payload e bloqueios como erros.
+A VM autentica no Cloud Run com um token de identidade obtido do servidor de
+metadados e precisa ter a permissão `roles/run.invoker`. O relay consulta a API
+em `https://api.guidi.dev.br/loteria/federal/ultimo`. Fazer a requisição
+somente quando o usuário autorizado enviar `resultado`. Isso consulta o
+resultado mais recente disponível na API, sem polling ou notificações
+automáticas. Tratar timeouts, indisponibilidade, alteração de payload e
+bloqueios como erros.
 
 O JSON da CAIXA inclui, entre outros campos:
 
