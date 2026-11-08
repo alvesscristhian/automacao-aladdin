@@ -219,6 +219,13 @@ test('formats results and estimated winnings in Brazilian Portuguese', () => {
     const report = formatFederalResultReport(result, hit);
     assert.match(report, /Concurso 6055/);
     assert.match(report, /1º prêmio: 3221/);
+    assert.ok(report.includes([
+        '5º prêmio: 0100',
+        '',
+        '---------------------------------------------------',
+        '',
+        '✅ Lista 01',
+    ].join('\n')));
     assert.doesNotMatch(report, /123221|Grupo \d+ -/);
     assert.match(report, /Lista 01/);
     assert.match(report, /Premiação: \(R\$ 3,00 × 800\) - R\$ 2\.400,00/);
