@@ -107,10 +107,10 @@ número de lista salvo não podem ser divididas retroativamente.
 
 Esse mesmo número autorizado pode enviar `resultado` para consultar o último
 resultado publicado da Loteria Federal diretamente no endpoint GET da
-[CAIXA](https://servicebus2.caixa.gov.br/portaldeloterias/api/federal). A
-consulta é feita quando o comando é solicitado; ela não monitora nem notifica
-automaticamente a publicação de um novo sorteio. O bot mostra o concurso, a
-data e os cinco números sorteados, e confere as apostas salvas:
+[API de resultados da Loteria da Caixa](https://api.guidi.dev.br/loteria/federal/ultimo).
+A consulta é feita quando o comando é solicitado; ela não monitora nem
+notifica automaticamente a publicação de um novo sorteio. O bot mostra o
+concurso, a data e os cinco números sorteados, e confere as apostas salvas:
 dezena × 80, centena × 800, milhar × 8000 e terno de grupo × 150. Apostas com
 posição indicada são conferidas naquela posição; sem posição, no 1º prêmio.
 Para intervalos de prêmios, o valor apostado é dividido entre as posições e

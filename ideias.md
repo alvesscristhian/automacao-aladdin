@@ -12,17 +12,16 @@ acertada e o valor estimado da premiação.
 
 ## API de resultados
 
-Consultar diretamente o endpoint GET público usado pelo portal oficial da
-CAIXA:
+Consultar o endpoint GET público da API de resultados da Loteria da Caixa:
 
 ```text
-https://servicebus2.caixa.gov.br/portaldeloterias/api/federal
+https://api.guidi.dev.br/loteria/federal/ultimo
 ```
 
 Fazer a requisição somente quando o usuário autorizado enviar `resultado`.
-Isso consulta o resultado mais recente que a CAIXA já publicou, sem polling ou
-notificações automáticas. O endpoint não tem contrato público de API/SLA; tratar
-timeouts, indisponibilidade, alteração de payload e bloqueios como erros.
+Isso consulta o resultado mais recente disponível na API, sem polling ou
+notificações automáticas. Tratar timeouts, indisponibilidade, alteração de
+payload e bloqueios como erros.
 
 O JSON da CAIXA inclui, entre outros campos:
 

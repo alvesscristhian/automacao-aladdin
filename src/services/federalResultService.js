@@ -1,7 +1,7 @@
 const axios = require('axios');
 
 const FEDERAL_RESULT_URL =
-    'https://servicebus2.caixa.gov.br/portaldeloterias/api/federal';
+    'https://api.guidi.dev.br/loteria/federal/ultimo';
 const PRIZE_RATES = {
     dezena: 80,
     centena: 800,

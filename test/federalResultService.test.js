@@ -61,6 +61,7 @@ test('fetches the latest result through the configured endpoint', async () => {
         },
     });
 
+    assert.equal(FEDERAL_RESULT_URL, 'https://api.guidi.dev.br/loteria/federal/ultimo');
     assert.deepEqual(request, [
         FEDERAL_RESULT_URL,
         {
