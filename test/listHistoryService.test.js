@@ -193,8 +193,10 @@ test('clears all saved list history when requested', () => {
 
 test('recognizes the report command only from the authorized direct number', () => {
     assert.equal(isReportCommand('  /RELATORIO '), true);
+    assert.equal(isReportCommand(' relatorio '), true);
     assert.equal(isReportCommand('/relatório'), true);
     assert.equal(isReportCommand('/relatorio hoje'), false);
+    assert.equal(isResultCommand(' resultado '), true);
     assert.equal(isResultCommand(' /RESULTADO '), true);
     assert.equal(isResultCommand('/resultado hoje'), false);
     assert.equal(isReportRequester({
@@ -369,8 +371,11 @@ test('recognizes greetings with and without accents', () => {
 
 test('recognizes clear-history commands only for the authorized direct number', () => {
     assert.equal(isClearHistoryCommand(' /APAGAR '), true);
+    assert.equal(isClearHistoryCommand(' apagar '), true);
     assert.equal(isConfirmClearHistoryCommand('/confirmar-apagar'), true);
+    assert.equal(isConfirmClearHistoryCommand('confirmar-apagar'), true);
     assert.equal(isCancelClearHistoryCommand('/cancelar-apagar'), true);
+    assert.equal(isCancelClearHistoryCommand('cancelar-apagar'), true);
     assert.equal(isClearHistoryCommand('/apagar hoje'), false);
     assert.equal(isAuthorizedCommandSender({
         key: { remoteJid: '5513988408052@s.whatsapp.net' },

@@ -234,8 +234,7 @@ function formatPrizePosition(position) {
 
 function formatFederalResultReport(result, hits, { uncheckableListCount = 0 } = {}) {
     const resultLines = result.results.map((prize) =>
-        `${formatPrizePosition(prize.position)}: ${prize.number} ` +
-        `(Grupo ${prize.groupNumber} - ${prize.animal})`,
+        `${formatPrizePosition(prize.position)}: ${prize.number.slice(-4)}`,
     );
     const hitLines = hits.length === 0
         ? ['Nenhuma aposta detalhada dessa data foi premiada.']
@@ -255,8 +254,8 @@ function formatFederalResultReport(result, hits, { uncheckableListCount = 0 } = 
                     `Tipo: Terno de grupo`,
                     `Grupos encontrados: ${matched}`,
                     `Valor apostado: R$ ${formatCurrencyCents(hit.stakePerPrizeCents)}`,
-                    `Premiação estimada: R$ ${formatCurrencyCents(hit.payoutCents)} ` +
-                        `(R$ ${formatCurrencyCents(hit.stakePerPrizeCents)} × ${hit.rate})`,
+                    `Premiação: (R$ ${formatCurrencyCents(hit.stakePerPrizeCents)} ` +
+                        `× ${hit.rate}) - R$ ${formatCurrencyCents(hit.payoutCents)}`,
                 ];
             }
 
@@ -266,10 +265,11 @@ function formatFederalResultReport(result, hits, { uncheckableListCount = 0 } = 
                 `Tipo: ${hit.modality[0].toUpperCase()}${hit.modality.slice(1)}`,
                 `Prêmio/posição: ${formatPrizePosition(hit.position)}`,
                 `Valor apostado nessa posição: R$ ${formatCurrencyCents(hit.stakePerPrizeCents)}`,
-                `Premiação estimada: R$ ${formatCurrencyCents(hit.payoutCents)} ` +
-                    `(R$ ${formatCurrencyCents(hit.stakePerPrizeCents)} × ${hit.rate})`,
+                `Premiação: (R$ ${formatCurrencyCents(hit.stakePerPrizeCents)} ` +
+                    `× ${hit.rate}) - R$ ${formatCurrencyCents(hit.payoutCents)}`,
             ];
         });
+    const totalPayoutCents = hits.reduce((total, hit) => total + hit.payoutCents, 0);
 
     return [
         `🎯 Resultado da Loteria Federal — Concurso ${result.contestNumber}`,
@@ -286,7 +286,7 @@ function formatFederalResultReport(result, hits, { uncheckableListCount = 0 } = 
             ]
             : []),
         '',
-        'Premiações estimadas pelas cotações configuradas no bot.',
+        `Valor total das premiações: R$ ${formatCurrencyCents(totalPayoutCents)}`,
     ].join('\n');
 }
 

@@ -183,10 +183,16 @@ test('formats results and estimated winnings in Brazilian Portuguese', () => {
 
     const report = formatFederalResultReport(result, hit);
     assert.match(report, /Concurso 6055/);
-    assert.match(report, /1º prêmio: 123221/);
+    assert.match(report, /1º prêmio: 3221/);
+    assert.doesNotMatch(report, /123221|Grupo \d+ -/);
     assert.match(report, /Lista 01/);
-    assert.match(report, /Premiação estimada: R\$ 2\.400,00 \(R\$ 3,00 × 800\)/);
+    assert.match(report, /Premiação: \(R\$ 3,00 × 800\) - R\$ 2\.400,00/);
+    assert.match(report, /Valor total das premiações: R\$ 2\.400,00/);
     assert.match(formatFederalResultReport(result, []), /Nenhuma aposta.*premiada/);
+    assert.match(
+        formatFederalResultReport(result, []),
+        /Valor total das premiações: R\$ 0,00/,
+    );
     assert.match(
         formatFederalResultReport(result, [], { uncheckableListCount: 2 }),
         /2 lista\(s\).*não pôde\(puderam\) ser conferida\(s\)/,

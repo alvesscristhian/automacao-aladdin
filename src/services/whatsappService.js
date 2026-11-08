@@ -50,9 +50,11 @@ const ALLOWED_WHATSAPP_ID = '130442653130811@lid';
 const AVAILABLE_COMMANDS = [
   '',
   '📌 Comandos disponíveis:',
-  '📊 /relatorio — gerar o relatório do dia.',
-  '🎯 /resultado — consultar o resultado da Federal e conferir as listas.',
-  '🧹 /apagar — apagar o histórico.',
+  '📊 relatorio — gerar o relatório do dia.',
+  '🎯 resultado — consultar o resultado da Federal e conferir as listas.',
+  '🧹 apagar — apagar o histórico.',
+  '✅ confirmar-apagar — confirmar a exclusão do histórico.',
+  '↩️ cancelar-apagar — cancelar a exclusão do histórico.',
 ].join('\n');
 
 function withAvailableCommands(message) {
@@ -254,8 +256,8 @@ async function startWhatsApp() {
       pendingHistoryDeletions.set(sender, Date.now() + HISTORY_DELETION_CONFIRMATION_MS);
       await sock.sendMessage(sender, {
         text: '⚠️ Isso apagará permanentemente todo o histórico de listas do banco. ' +
-          '✅ Para confirmar, envie /confirmar-apagar em até 5 minutos. ' +
-          '↩️ Para desistir, envie /cancelar-apagar.',
+          '✅ Para confirmar, envie confirmar-apagar em até 5 minutos. ' +
+          '↩️ Para desistir, envie cancelar-apagar.',
       });
       return;
     }
@@ -265,7 +267,7 @@ async function startWhatsApp() {
       if (!expiresAt || Date.now() > expiresAt) {
         pendingHistoryDeletions.delete(sender);
         await sock.sendMessage(sender, {
-          text: 'ℹ️ Não há uma exclusão pendente. Envie /apagar para iniciar.',
+          text: 'ℹ️ Não há uma exclusão pendente. Envie apagar para iniciar.',
         });
         return;
       }
@@ -273,6 +275,7 @@ async function startWhatsApp() {
       pendingHistoryDeletions.delete(sender);
       try {
         const deletedCount = listHistory.clearHistory();
+        log(`SQLite: histórico apagado; ${deletedCount} registro(s) de lista removido(s).`);
         await sock.sendMessage(sender, {
           text: `🧹 Histórico apagado. ${deletedCount} registro(s) removido(s).`,
         });
@@ -298,7 +301,9 @@ async function startWhatsApp() {
     if (isReportCommand(text) && isReportRequester(msg)) {
       try {
         const reportDate = new Date();
+        log('SQLite: consultando totais do relatório diário.');
         const summary = listHistory.getDailySummary(reportDate);
+        log(`SQLite: relatório carregado; ${summary.count} lista(s), total de R$ ${summary.total.toFixed(2)}.`);
         const reportText = formatDailyReport(summary, reportDate);
         const pdfPath = await generateDailyReportPDF(summary, reportDate);
         const buffer = await fs.promises.readFile(pdfPath);
@@ -323,14 +328,24 @@ async function startWhatsApp() {
 
     if (isResultCommand(text) && isReportRequester(msg)) {
       try {
+        log('API CAIXA: consultando resultado da Loteria Federal via GET.');
         const result = await fetchLatestFederalResult();
+        log(`API CAIXA: resposta validada; concurso ${result.contestNumber}, data ${result.date}.`);
+        log(`SQLite: consultando apostas e listas de ${result.localDate}.`);
         const bets = listHistory.getBets(result.localDate);
+        const uncheckableListCount = listHistory.getUncheckableListCount(result.localDate);
+        log(
+          `SQLite: ${bets.length} aposta(s) detalhada(s); ` +
+          `${uncheckableListCount} lista(s) sem detalhes para conferência.`,
+        );
         const hits = checkFederalBets(result, bets);
+        log(`Conferência concluída: ${hits.length} acerto(s) encontrado(s).`);
         await sock.sendMessage(sender, {
           text: formatFederalResultReport(result, hits, {
-            uncheckableListCount: listHistory.getUncheckableListCount(result.localDate),
+            uncheckableListCount,
           }),
         });
+        log('Resposta do resultado enviada no WhatsApp.');
       } catch (error) {
         console.error('Erro ao consultar resultado da Loteria Federal:', error);
         await sock.sendMessage(sender, {
@@ -388,6 +403,8 @@ async function startWhatsApp() {
           accumulatedIncomingLists,
         );
         const recordedCount = nextLists.reduce((count, list, index) => {
+          const bets = getListBets(list);
+          log(`SQLite: gravando lista ${list.lista ?? 'sem número'} com ${bets.length} aposta(s).`);
           const recorded = listHistory.recordList({
             sender,
             messageId: nextLists.length === 1
@@ -396,8 +413,12 @@ async function startWhatsApp() {
             receivedAt: getMessageReceivedAt(msg),
             listNumber: list.lista,
             total: list.total,
-            bets: getListBets(list),
+            bets,
           });
+          log(
+            `SQLite: lista ${list.lista ?? 'sem número'} ` +
+            `${recorded ? 'gravada' : 'duplicada'} com ${bets.length} aposta(s).`,
+          );
           return count + Number(recorded);
         }, 0);
         if (recordedCount === 0) return;
@@ -433,6 +454,8 @@ async function startWhatsApp() {
         null,
       );
       const recordedCount = parsedLists.reduce((count, list, index) => {
+        const bets = getListBets(list);
+        log(`SQLite: gravando lista ${list.lista ?? 'sem número'} com ${bets.length} aposta(s).`);
         const recorded = listHistory.recordList({
           sender,
           messageId: parsedLists.length === 1
@@ -441,8 +464,12 @@ async function startWhatsApp() {
           receivedAt: getMessageReceivedAt(msg),
           listNumber: list.lista,
           total: list.total,
-          bets: getListBets(list),
+          bets,
         });
+        log(
+          `SQLite: lista ${list.lista ?? 'sem número'} ` +
+          `${recorded ? 'gravada' : 'duplicada'} com ${bets.length} aposta(s).`,
+        );
         return count + Number(recorded);
       }, 0);
       if (recordedCount === 0) return;

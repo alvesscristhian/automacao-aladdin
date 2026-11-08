@@ -345,13 +345,14 @@ function isReportCommand(text) {
         .trim()
         .toLowerCase()
         .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '');
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/^\/+/, '');
 
-    return normalized === '/relatorio';
+    return normalized === 'relatorio';
 }
 
 function isResultCommand(text) {
-    return String(text || '').trim().toLowerCase() === '/resultado';
+    return String(text || '').trim().toLowerCase().replace(/^\/+/, '') === 'resultado';
 }
 
 function isGreeting(text) {
@@ -388,15 +389,15 @@ function isAuthorizedCommandSender(message) {
 }
 
 function isClearHistoryCommand(text) {
-    return String(text || '').trim().toLowerCase() === '/apagar';
+    return String(text || '').trim().toLowerCase().replace(/^\/+/, '') === 'apagar';
 }
 
 function isConfirmClearHistoryCommand(text) {
-    return String(text || '').trim().toLowerCase() === '/confirmar-apagar';
+    return String(text || '').trim().toLowerCase().replace(/^\/+/, '') === 'confirmar-apagar';
 }
 
 function isCancelClearHistoryCommand(text) {
-    return String(text || '').trim().toLowerCase() === '/cancelar-apagar';
+    return String(text || '').trim().toLowerCase().replace(/^\/+/, '') === 'cancelar-apagar';
 }
 
 function formatDailyReport(summary, date = new Date()) {

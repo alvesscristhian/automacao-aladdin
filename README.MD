@@ -93,19 +93,19 @@ Depois de receber uma lista, o bot pergunta se deseja somar outra. Responda
 Responda "não" para gerar e receber o PDF com todas as listas acumuladas. O
 cabeçalho identifica as listas somadas, por exemplo: `Lista número 11/5/8`.
 
-O número autorizado `+55 13 98840-8052` também pode enviar `/relatorio` para
+O número autorizado `+55 13 98840-8052` também pode enviar `relatorio` para
 receber uma mensagem e um PDF com o total de cada número de lista e o total
 geral das listas recebidas no dia, no fuso de São Paulo. Cada lista enviada é
 contabilizada uma vez, mesmo quando várias são somadas antes da geração do PDF.
 O histórico fica salvo localmente em `data/list-history.sqlite3`.
-O comando também aceita a forma acentuada `/relatório`. Ao receber `oi`, `olá`,
+O comando também aceita a forma acentuada `relatório`. Ao receber `oi`, `olá`,
 `bom dia`, `boa tarde` ou `boa noite`, o bot responde com os comandos disponíveis.
 Se várias listas numeradas forem concatenadas em uma única mensagem, cada
 cabeçalho `Lista NN` é contabilizado separadamente no relatório, embora o PDF
 de apostas continue reunindo os dados em um só arquivo. Mensagens antigas sem
 número de lista salvo não podem ser divididas retroativamente.
 
-Esse mesmo número autorizado pode enviar `/resultado` para consultar o último
+Esse mesmo número autorizado pode enviar `resultado` para consultar o último
 resultado publicado da Loteria Federal diretamente no endpoint GET da
 [CAIXA](https://servicebus2.caixa.gov.br/portaldeloterias/api/federal). A
 consulta é feita quando o comando é solicitado; ela não monitora nem notifica
@@ -124,11 +124,11 @@ grupos, valor e posição ou intervalo de prêmios. O detalhe das apostas só fi
 disponível para listas recebidas após essa atualização; os registros antigos
 continuam no relatório de totais, mas não podem ser conferidos retroativamente.
 
-Para apagar todo o histórico, esse mesmo número pode enviar `/apagar` e depois
-`/confirmar-apagar` em até cinco minutos. Envie `/cancelar-apagar` para desistir.
+Para apagar todo o histórico, esse mesmo número pode enviar `apagar` e depois
+`confirmar-apagar` em até cinco minutos. Envie `cancelar-apagar` para desistir.
 O bot informa quantos registros foram removidos.
 As confirmações de lista recebida e o envio do PDF também mostram os comandos
-`/relatorio` e `/apagar`. Ao iniciar `/apagar`, o bot informa como confirmar ou
+`relatorio`, `resultado` e `apagar`. Ao iniciar `apagar`, o bot informa como confirmar ou
 cancelar a exclusão.
 
 ## O que acontece depois

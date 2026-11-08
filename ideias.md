@@ -1,8 +1,8 @@
-# Ideia: comando `/resultado` e conferência das listas
+# Comando resultado e conferência das listas
 
 ## Objetivo
 
-Implementar no bot do WhatsApp o comando `/resultado`. Ao receber o comando, o
+Implementar no bot do WhatsApp o comando `resultado`. Ao receber o comando, o
 bot deve consultar o resultado mais recente da Loteria Federal na API indicada,
 responder com os números sorteados e conferir se alguma aposta salva no SQLite
 foi premiada.
@@ -19,7 +19,7 @@ CAIXA:
 https://servicebus2.caixa.gov.br/portaldeloterias/api/federal
 ```
 
-Fazer a requisição somente quando o usuário autorizado enviar `/resultado`.
+Fazer a requisição somente quando o usuário autorizado enviar `resultado`.
 Isso consulta o resultado mais recente que a CAIXA já publicou, sem polling ou
 notificações automáticas. O endpoint não tem contrato público de API/SLA; tratar
 timeouts, indisponibilidade, alteração de payload e bloqueios como erros.
@@ -122,7 +122,7 @@ em vez de inventar um identificador.
 
 ## Fluxo do comando no WhatsApp
 
-1. Reconhecer `/resultado` sem diferenciar maiúsculas/minúsculas ou espaços
+1. Reconhecer `resultado` sem diferenciar maiúsculas/minúsculas ou espaços
    externos.
 2. Aplicar a política de remetentes autorizados já usada pelo bot; não ampliar
    o acesso aos dados das listas.
@@ -145,8 +145,13 @@ Número/aposta: N
 Tipo: Centena
 Prêmio/posição: 1º
 Valor apostado na posição: R$ 3,00
-Premiação estimada: R$ 2.400,00 (R$ 3,00 × 800)
+Premiação: (R$ 3,00 × 800) - R$ 2.400,00
 ```
+
+Mostrar nos cinco resultados somente os quatro últimos dígitos de cada número
+da Federal, sem grupo/animal. Ao final, exibir a soma das premiações no formato
+`Valor total das premiações: R$ 2.400,00`; remover o texto genérico de aviso de
+estimativa.
 
 Para terno de grupo, mostrar o trio apostado e os grupos/resultados que
 confirmaram o acerto. Se não houver acertos, informar isso claramente após
@@ -156,7 +161,7 @@ foi possível consultar o resultado.
 
 ## Compatibilidade e testes
 
-- Manter `/relatorio`, `/apagar`, o fluxo de soma de listas e a geração de PDF
+- Manter `relatorio`, `apagar`, o fluxo de soma de listas e a geração de PDF
   funcionando.
 - Fazer migração aditiva do SQLite existente; não apagar nem recriar o
   histórico.
