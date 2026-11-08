@@ -308,6 +308,8 @@ function formatFederalResultReport(result, hits, { uncheckableListCount = 0 } = 
         '',
         ...resultLines,
         '',
+        ...separatorLines,
+        '',
         ...hitLines,
         ...(uncheckableListCount > 0
             ? [
