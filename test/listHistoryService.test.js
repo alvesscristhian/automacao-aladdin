@@ -320,7 +320,7 @@ test('stores bets atomically with their list and ignores duplicate messages', ()
     });
 });
 
-test('filters bet details by the Federal draw date', () => {
+test('includes bets from the Federal draw date and the previous local date', () => {
     withStore((store) => {
         store.recordList({
             sender: 'sender-a',
@@ -353,10 +353,28 @@ test('filters bet details by the Federal draw date', () => {
                 value: 5,
             }],
         });
+        store.recordList({
+            sender: 'sender-a',
+            messageId: 'two-days-before',
+            receivedAt: new Date('2026-11-06T02:00:00.000Z'),
+            listNumber: 4,
+            total: 7,
+            bets: [{
+                modality: 'dezena',
+                number: '42***',
+                value: 7,
+            }],
+        });
 
-        assert.deepEqual(store.getBets('2026-11-07').map(({ listNumber }) => listNumber), ['01']);
+        assert.deepEqual(
+            store.getBets('2026-11-07').map(({ listNumber }) => listNumber),
+            ['01', '03'],
+        );
         assert.equal(store.getUncheckableListCount('2026-11-07'), 1);
-        assert.deepEqual(store.getBets('2026-11-06').map(({ listNumber }) => listNumber), ['03']);
+        assert.deepEqual(
+            store.getBets('2026-11-06').map(({ listNumber }) => listNumber),
+            ['03', '04'],
+        );
         assert.equal(store.getUncheckableListCount('2026-11-06'), 0);
     });
 });

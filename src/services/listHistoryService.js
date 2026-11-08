@@ -159,13 +159,13 @@ function createListHistoryStore(
         JOIN received_lists
             ON received_lists.sender = list_bets.sender
             AND received_lists.message_id = list_bets.message_id
-        WHERE received_lists.local_date = ?
+        WHERE received_lists.local_date IN (date(?, '-1 day'), ?)
         ORDER BY list_bets.rowid
     `);
     const countUncheckableLists = database.prepare(`
         SELECT COUNT(*) AS count
         FROM received_lists
-        WHERE local_date = ?
+        WHERE local_date IN (date(?, '-1 day'), ?)
             AND NOT EXISTS (
                 SELECT 1
                 FROM list_bets
@@ -300,7 +300,7 @@ function createListHistoryStore(
 
         getBets(localDate) {
             const rows = localDate
-                ? selectBetsByDate.all(localDate)
+                ? selectBetsByDate.all(localDate, localDate)
                 : selectBets.all();
             return rows.map((bet) => ({
                 sender: bet.sender,
@@ -316,7 +316,7 @@ function createListHistoryStore(
         },
 
         getUncheckableListCount(localDate) {
-            return Number(countUncheckableLists.get(localDate).count);
+            return Number(countUncheckableLists.get(localDate, localDate).count);
         },
 
         getBetCount() {

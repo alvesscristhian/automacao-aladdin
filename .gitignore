@@ -5,3 +5,4 @@ pdf
 auth_info/
 /pdf/*.pdf
 data/*.sqlite3*
+dev.md

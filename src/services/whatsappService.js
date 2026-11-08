@@ -331,7 +331,10 @@ async function startWhatsApp() {
         log('API CAIXA: consultando resultado da Loteria Federal via GET.');
         const result = await fetchLatestFederalResult();
         log(`API CAIXA: resposta validada; concurso ${result.contestNumber}, data ${result.date}.`);
-        log(`SQLite: consultando apostas e listas de ${result.localDate}.`);
+        log(
+          `SQLite: consultando apostas e listas de ${result.localDate} ` +
+          'e do dia local anterior.',
+        );
         const bets = listHistory.getBets(result.localDate);
         const uncheckableListCount = listHistory.getUncheckableListCount(result.localDate);
         log(
