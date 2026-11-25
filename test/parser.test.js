@@ -175,3 +175,21 @@ Camelo/Macaco/Vaca`);
     assert.deepEqual(merged.ternoGrupo, [{ group: 'Camelo/Macaco/Vaca', value: 200 }]);
     assert.equal(merged.total, 200);
 });
+
+test('preserves first-prize and 2nd–5th-prize entries when merging the same number', () => {
+    const parsed = parseMessage(`Lista número 02
+
+Milhar no 1° prêmio
+1285*** 4,00 reais
+
+2° ao 5° prêmio, 2,00 reais em cada.
+1285***`);
+
+    const merged = mergeParsedLists(parsed, parsed);
+
+    assert.deepEqual(merged.milhar, [
+        { number: '1285***', value: 8, prizeStart: 1, prizeEnd: 1 },
+        { number: '1285***', value: 16, baseValue: 2, prizeCount: 4, prizeStart: 2, prizeEnd: 5 },
+    ]);
+    assert.equal(merged.total, 24);
+});

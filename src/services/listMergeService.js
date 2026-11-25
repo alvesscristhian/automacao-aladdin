@@ -15,7 +15,9 @@ function mergeSection(items = []) {
     const merged = new Map();
 
     for (const item of items) {
-        const key = normalizeNumberKey(item.number);
+        const numberKey = normalizeNumberKey(item.number);
+        const prizeKey = `${item.prizeStart ?? ''}:${item.prizeEnd ?? ''}`;
+        const key = `${numberKey}|${prizeKey}`;
 
         if (!merged.has(key)) {
             merged.set(key, { ...item });

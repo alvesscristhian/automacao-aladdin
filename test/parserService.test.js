@@ -94,3 +94,61 @@ Dezena
     assert.equal(parsed.dezena[0].prizeStart, undefined);
     assert.equal(parsed.dezena[0].prizeEnd, undefined);
 });
+
+test('calcula todas as modalidades da lista 02 com prêmios do 2º ao 5º', () => {
+    const parsed = parseMessage(`Lista número 02
+
+Milhar no 1° prêmio
+1285*** 4,00 reais
+7943*** 4,00 reais
+0495*** 4,00 reais
+1321*** 4,00 reais
+3642*** 4,00 reais
+
+2° ao 5° prêmio, 2,00 reais em cada.
+1285***
+7943***
+0495***
+1321***
+3642***
+
+Centena no 1° prêmio
+285*** 4,00 reais
+943*** 4,00 reais
+495*** 4,00 reais
+321*** 4,00 reais
+642*** 4,00 reais
+
+2° ao 5° prêmio 4,00 reais em cada.
+285***
+943***
+495***
+321***
+642***
+
+Dezena do 1° ao 5° prêmio 4,00 reais em cada.
+85***
+43***
+95***
+21***
+42***
+
+Total 260,00 reais`);
+
+    assert.equal(parsed.lista, 2);
+    assert.equal(parsed.milhar.length, 10);
+    assert.equal(parsed.centena.length, 10);
+    assert.equal(parsed.dezena.length, 5);
+
+    assert.equal(parsed.milhar.filter(({ number }) => number === '1285***').length, 2);
+    assert.equal(parsed.milhar.find(({ prizeStart, prizeEnd }) => prizeStart === 2 && prizeEnd === 5).value, 8);
+    assert.equal(parsed.centena.find(({ prizeStart, prizeEnd }) => prizeStart === 2 && prizeEnd === 5).value, 16);
+    assert.deepEqual(parsed.dezena.map(({ prizeStart, prizeEnd, value }) => ({ prizeStart, prizeEnd, value })), [
+        { prizeStart: 1, prizeEnd: 5, value: 20 },
+        { prizeStart: 1, prizeEnd: 5, value: 20 },
+        { prizeStart: 1, prizeEnd: 5, value: 20 },
+        { prizeStart: 1, prizeEnd: 5, value: 20 },
+        { prizeStart: 1, prizeEnd: 5, value: 20 },
+    ]);
+    assert.equal(calculateTotal(parsed), 260);
+});
