@@ -7,6 +7,7 @@ const {
   default: makeWASocket,
   useMultiFileAuthState,
   DisconnectReason,
+  Browsers,
   fetchLatestWaWebVersion,
   proto,
 } = require('@whiskeysockets/baileys');
@@ -172,6 +173,7 @@ async function startWhatsApp() {
     logger: pino({ level: 'silent' }),
     auth: state,
     version,
+    browser: Browsers.ubuntu('Chrome'),
     syncFullHistory: false,
     printQRInTerminal: false,
     autoConnect: false,
@@ -251,11 +253,15 @@ async function startWhatsApp() {
   });
 
   sock.connect().catch((error) => {
-    log(`Falha ao conectar socket do WhatsApp: ${error.message}`);
+    if (sock.getStatus() !== 'destroyed') {
+      log(`Falha ao conectar socket do WhatsApp: ${error.message}`);
+    }
   });
 
   if (!sock.authState.creds.registered) {
     sock.waitForSocketOpen().then(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      if (!sock.ws.isOpen || sock.getStatus() === 'destroyed') return;
       if (sock.authState.creds.registered) return;
       try {
         const code = await sock.requestPairingCode(BOT_PHONE_NUMBER.replace(/\D/g, ''));
