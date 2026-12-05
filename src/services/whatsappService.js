@@ -139,6 +139,24 @@ const pendingListMerges = new Map();
 const pendingHistoryDeletions = new Map();
 const HISTORY_DELETION_CONFIRMATION_MS = 5 * 60 * 1000;
 let listHistory;
+let reconnectAttempts = 0;
+let reconnectTimer;
+
+function scheduleReconnect(delayMs) {
+  if (reconnectTimer) return;
+
+  reconnectAttempts += 1;
+  const waitMs = delayMs ?? Math.min(10000 * (2 ** (reconnectAttempts - 1)), 60000);
+  log(`Tentando reconectar em ${Math.ceil(waitMs / 1000)} segundos...`);
+
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    startWhatsApp().catch((error) => {
+      log(`Falha ao reiniciar conexão: ${error.message}`);
+      scheduleReconnect();
+    });
+  }, waitMs);
+}
 
 async function startWhatsApp() {
   listHistory = listHistory || createListHistoryStore();
@@ -156,24 +174,12 @@ async function startWhatsApp() {
     browser: ['Ubuntu', 'Chrome', '20.0.04'], // Mascara o acesso para evitar bloqueios da VM
   });
 
-  // 👇 Lógica do Código de Pareamento
-  if (!sock.authState.creds.registered) {
-    setTimeout(async () => {
-      try {
-        const code = await sock.requestPairingCode(BOT_PHONE_NUMBER);
-        log('====================================================');
-        log(`CÓDIGO DE PAREAMENTO: ${code}`);
-        log('Vá no WhatsApp do celular > Aparelhos Conectados');
-        log('Selecione "Conectar usando número de telefone" e digite o código acima.');
-        log('====================================================');
-      } catch (error) {
-        log(`Erro ao solicitar código de pareamento: ${error.message}`);
-      }
-    }, 3000); // Aguarda 3s para garantir que o socket inicializou
-  }
-
   // Salva credenciais sempre que elas forem atualizadas.
   sock.ev.on('creds.update', saveCreds);
+
+  let connectionOpened = false;
+  let connectionClosed = false;
+  let pairingCodeTimer;
 
   sock.ev.on('connection.update', (update) => {
     const { connection, lastDisconnect, qr } = update;
@@ -188,39 +194,70 @@ async function startWhatsApp() {
     }
 
     if (connection === 'open') {
+      connectionOpened = true;
+      reconnectAttempts = 0;
+      clearTimeout(pairingCodeTimer);
       log('WhatsApp conectado com sucesso.');
     }
 
     // Quando a conexão fecha, tratamos logout ou erro de reconexão.
     if (connection === 'close') {
+      connectionClosed = true;
+      clearTimeout(pairingCodeTimer);
       const status = lastDisconnect?.error?.output?.statusCode;
-      
+
       // Erro 440 (Conflict) ou 515 (Restart Required)
       if (status === 440 || status === 515) {
-        log(`Erro de conflito ou reinicialização (${status}). Aguardando 30s para reconectar...`);
-        setTimeout(() => startWhatsApp(), 30000);
+        log(
+          `Erro de conflito ou reinicialização (${status}): ` +
+          `${lastDisconnect?.error?.message || 'sem detalhes'}.`,
+        );
+        scheduleReconnect(30000);
         return;
       }
 
       if (status === DisconnectReason.loggedOut) {
         log('Logout detectado. Parando os eventos e limpando credenciais...');
-        
+
         // Removemos os listeners para o Baileys parar de tentar salvar no arquivo deletado
-        sock.ev.removeAllListeners(); 
-        
+        sock.ev.removeAllListeners();
+
         try {
           fs.rmSync(authFolder, { recursive: true, force: true });
           log('auth_info removido com sucesso. Reiniciando para novo login...');
         } catch (err) {
           log(`Falha ao remover auth_info: ${err.message}`);
         }
-        setTimeout(() => startWhatsApp(), 2000);
+        reconnectAttempts = 0;
+        scheduleReconnect(10000);
       } else {
-        log(`Conexão fechada (${status || 'sem status'}). Tentando reconectar em 2 segundos...`);
-        setTimeout(() => startWhatsApp(), 2000);
+        log(
+          `Conexão fechada (${status || 'sem status'}): ` +
+          `${lastDisconnect?.error?.message || 'sem detalhes'}.`,
+        );
+        scheduleReconnect();
       }
     }
   });
+
+  if (!sock.authState.creds.registered) {
+    pairingCodeTimer = setTimeout(async () => {
+      if (connectionOpened || connectionClosed) return;
+
+      try {
+        const code = await sock.requestPairingCode(BOT_PHONE_NUMBER.replace(/\D/g, ''));
+        if (connectionOpened || connectionClosed) return;
+
+        log('====================================================');
+        log(`CÓDIGO DE PAREAMENTO: ${code}`);
+        log('Vá no WhatsApp do celular > Aparelhos Conectados');
+        log('Selecione "Conectar usando número de telefone" e digite o código acima.');
+        log('====================================================');
+      } catch (error) {
+        log(`Erro ao solicitar código de pareamento: ${error.message}`);
+      }
+    }, 3000);
+  }
 
   // Ignora sincronizações de histórico antigas ou recentes.
   sock.ev.on('history.sync', (sync) => {

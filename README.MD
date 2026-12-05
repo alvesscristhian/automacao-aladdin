@@ -50,9 +50,11 @@ npm install
 npm start
 ```
 
-3. Abra o terminal e escaneie o QR code exibido com o WhatsApp do número que irá receber as mensagens.
+3. Na primeira conexão, copie o código de pareamento mostrado no terminal. No celular,
+   abra WhatsApp > Aparelhos conectados > Conectar usando número de telefone e informe
+   o código. O telefone configurado no serviço deve incluir DDI e conter apenas números.
 
-> Após a primeira autenticação bem-sucedida, o estado fica salvo em `auth_info` e você não precisará escanear o QR novamente.
+> Após a primeira autenticação bem-sucedida, o estado fica salvo em `auth_info` e você não precisará parear novamente.
 
 ## Mensagem de teste
 
@@ -154,12 +156,14 @@ com `npm run dev < caminho/para/lista.txt`.
 - o bot mostra apenas logs próprios para manter a saída limpa
 - sincronização de histórico antigo é ignorada
 - a pasta `auth_info` guarda o estado de login
-- em logout, `auth_info` é removida automaticamente para forçar novo QR
+- em logout, `auth_info` é removida automaticamente para forçar um novo pareamento
+- após falhas de conexão, o bot aguarda progressivamente antes de tentar novamente
+- mantenha apenas uma instância do bot rodando para evitar conflitos de conexão
 
 O bot usa logs próprios para manter a saída limpa e informativa:
 
-- `[Aladdin WhatsApp] QR code gerado...`
-- `[Aladdin WhatsApp] Aguardando leitura do QR...`
+- `[Aladdin WhatsApp] CÓDIGO DE PAREAMENTO: ...`
+- `[Aladdin WhatsApp] Aguardando a inserção do código de pareamento no aplicativo...`
 - `[Aladdin WhatsApp] Conectando ao WhatsApp...`
 - `[Aladdin WhatsApp] WhatsApp conectado com sucesso.`
 - `[Aladdin WhatsApp] PDF enviado para <jid> | Total: R$ XX.XX`
