@@ -33,7 +33,7 @@ enviar PDF de volta pelo WhatsApp
 
 ## Requisitos
 
-- Node.js compatível com a versão usada no projeto
+- Node.js 20 ou superior
 - Dependências instaladas com `npm install`
 
 ## Como rodar

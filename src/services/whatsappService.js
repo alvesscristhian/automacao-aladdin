@@ -7,7 +7,6 @@ const {
   default: makeWASocket,
   useMultiFileAuthState,
   DisconnectReason,
-  fetchLatestBaileysVersion,
   proto,
 } = require('@whiskeysockets/baileys');
 const processList = require('../controllers/listController');
@@ -162,24 +161,18 @@ async function startWhatsApp() {
   listHistory = listHistory || createListHistoryStore();
 
   const { state, saveCreds } = await useMultiFileAuthState(authFolder);
-  const { version } = await fetchLatestBaileysVersion();
 
-  // Cria o socket com as novas configurações para Pareamento
   const sock = makeWASocket({
     logger: pino({ level: 'silent' }),
     auth: state,
-    version,
     syncFullHistory: false,
-    printQRInTerminal: false, // Desliga o QR Code visual no terminal
-    browser: ['Ubuntu', 'Chrome', '20.0.04'], // Mascara o acesso para evitar bloqueios da VM
+    printQRInTerminal: false,
+    autoConnect: false,
+    reconnect: false,
   });
 
   // Salva credenciais sempre que elas forem atualizadas.
   sock.ev.on('creds.update', saveCreds);
-
-  let connectionOpened = false;
-  let connectionClosed = false;
-  let pairingCodeTimer;
 
   sock.ev.on('connection.update', (update) => {
     const { connection, lastDisconnect, qr } = update;
@@ -194,17 +187,17 @@ async function startWhatsApp() {
     }
 
     if (connection === 'open') {
-      connectionOpened = true;
       reconnectAttempts = 0;
-      clearTimeout(pairingCodeTimer);
       log('WhatsApp conectado com sucesso.');
     }
 
     // Quando a conexão fecha, tratamos logout ou erro de reconexão.
     if (connection === 'close') {
-      connectionClosed = true;
-      clearTimeout(pairingCodeTimer);
       const status = lastDisconnect?.error?.output?.statusCode;
+
+      sock.destroy().catch((error) => {
+        log(`Falha ao encerrar socket do WhatsApp: ${error.message}`);
+      });
 
       // Erro 440 (Conflict) ou 515 (Restart Required)
       if (status === 440 || status === 515) {
@@ -240,13 +233,16 @@ async function startWhatsApp() {
     }
   });
 
-  if (!sock.authState.creds.registered) {
-    pairingCodeTimer = setTimeout(async () => {
-      if (connectionOpened || connectionClosed) return;
+  sock.connect().catch((error) => {
+    log(`Falha ao conectar socket do WhatsApp: ${error.message}`);
+  });
 
+  if (!sock.authState.creds.registered) {
+    sock.waitForSocketOpen().then(async () => {
+      if (sock.authState.creds.registered) return;
       try {
         const code = await sock.requestPairingCode(BOT_PHONE_NUMBER.replace(/\D/g, ''));
-        if (connectionOpened || connectionClosed) return;
+        if (sock.authState.creds.registered) return;
 
         log('====================================================');
         log(`CÓDIGO DE PAREAMENTO: ${code}`);
@@ -256,7 +252,9 @@ async function startWhatsApp() {
       } catch (error) {
         log(`Erro ao solicitar código de pareamento: ${error.message}`);
       }
-    }, 3000);
+    }).catch((error) => {
+      log(`Socket fechou antes de solicitar o código de pareamento: ${error.message}`);
+    });
   }
 
   // Ignora sincronizações de histórico antigas ou recentes.

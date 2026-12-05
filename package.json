@@ -20,9 +20,9 @@
   },
   "homepage": "https://github.com/alvesscristhian/automacao-aladdin#readme",
   "dependencies": {
-    "@whiskeysockets/baileys": "^7.0.0-rc14",
+    "@whiskeysockets/baileys": "^7.1.0",
     "axios": "^1.19.0",
-    "better-sqlite3": "^13.0.1",
+    "better-sqlite3": "^12.11.1",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "pdfkit": "^0.19.1",
