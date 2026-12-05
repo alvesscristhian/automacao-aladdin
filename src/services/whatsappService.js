@@ -145,7 +145,7 @@ function scheduleReconnect(delayMs) {
   if (reconnectTimer) return;
 
   reconnectAttempts += 1;
-  const waitMs = delayMs ?? Math.min(10000 * (2 ** (reconnectAttempts - 1)), 60000);
+  const waitMs = delayMs ?? Math.min(2000 * (2 ** (reconnectAttempts - 1)), 30000);
   log(`Tentando reconectar em ${Math.ceil(waitMs / 1000)} segundos...`);
 
   reconnectTimer = setTimeout(() => {
@@ -170,6 +170,12 @@ async function startWhatsApp() {
     autoConnect: false,
     reconnect: false,
   });
+
+  if (typeof sock.connect !== 'function' || typeof sock.waitForSocketOpen !== 'function') {
+    throw new Error(
+      'Baileys desatualizado na VM. Execute npm ci para instalar a versão 7.1.0 do package-lock.json.',
+    );
+  }
 
   // Salva credenciais sempre que elas forem atualizadas.
   sock.ev.on('creds.update', saveCreds);
@@ -222,7 +228,7 @@ async function startWhatsApp() {
           log(`Falha ao remover auth_info: ${err.message}`);
         }
         reconnectAttempts = 0;
-        scheduleReconnect(10000);
+        scheduleReconnect(2000);
       } else {
         log(
           `Conexão fechada (${status || 'sem status'}): ` +
