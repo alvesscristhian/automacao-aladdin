@@ -139,14 +139,12 @@ const pendingListMerges = new Map();
 const pendingHistoryDeletions = new Map();
 const HISTORY_DELETION_CONFIRMATION_MS = 5 * 60 * 1000;
 let listHistory;
-let reconnectAttempts = 0;
 let reconnectTimer;
 
-function scheduleReconnect(delayMs) {
+function scheduleReconnect() {
   if (reconnectTimer) return;
 
-  reconnectAttempts += 1;
-  const waitMs = delayMs ?? Math.min(2000 * (2 ** (reconnectAttempts - 1)), 30000);
+  const waitMs = 10000;
   log(`Tentando reconectar em ${Math.ceil(waitMs / 1000)} segundos...`);
 
   reconnectTimer = setTimeout(() => {
@@ -202,7 +200,6 @@ async function startWhatsApp() {
     }
 
     if (connection === 'open') {
-      reconnectAttempts = 0;
       log('WhatsApp conectado com sucesso.');
     }
 
@@ -226,7 +223,7 @@ async function startWhatsApp() {
           `Erro de conflito ou reinicialização (${status}): ` +
           `${details}.`,
         );
-        scheduleReconnect(30000);
+        scheduleReconnect();
         return;
       }
 
@@ -242,8 +239,7 @@ async function startWhatsApp() {
         } catch (err) {
           log(`Falha ao remover auth_info: ${err.message}`);
         }
-        reconnectAttempts = 0;
-        scheduleReconnect(2000);
+        scheduleReconnect();
       } else {
         log(
           `Conexão fechada (${status || 'sem status'}): ` +
