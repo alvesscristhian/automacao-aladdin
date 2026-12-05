@@ -197,8 +197,8 @@ async function startWhatsApp() {
       
       // Erro 440 (Conflict) ou 515 (Restart Required)
       if (status === 440 || status === 515) {
-        log(`Erro de conflito ou reinicialização (${status}). Aguardando 5s para reconectar...`);
-        setTimeout(() => startWhatsApp(), 5000);
+        log(`Erro de conflito ou reinicialização (${status}). Aguardando 30s para reconectar...`);
+        setTimeout(() => startWhatsApp(), 30000);
         return;
       }
 
