@@ -7,6 +7,7 @@ const {
   default: makeWASocket,
   useMultiFileAuthState,
   DisconnectReason,
+  fetchLatestWaWebVersion,
   proto,
 } = require('@whiskeysockets/baileys');
 const processList = require('../controllers/listController');
@@ -161,10 +162,18 @@ async function startWhatsApp() {
   listHistory = listHistory || createListHistoryStore();
 
   const { state, saveCreds } = await useMultiFileAuthState(authFolder);
+  const { version, isLatest, error } = await fetchLatestWaWebVersion();
+  if (!isLatest) {
+    throw new Error(
+      `Não foi possível obter a versão atual do WhatsApp Web: ${error?.message || 'resposta inválida'}.`,
+    );
+  }
+  log(`Usando versão atual do WhatsApp Web: ${version.join('.')}.`);
 
   const sock = makeWASocket({
     logger: pino({ level: 'silent' }),
     auth: state,
+    version,
     syncFullHistory: false,
     printQRInTerminal: false,
     autoConnect: false,
@@ -200,6 +209,12 @@ async function startWhatsApp() {
     // Quando a conexão fecha, tratamos logout ou erro de reconexão.
     if (connection === 'close') {
       const status = lastDisconnect?.error?.output?.statusCode;
+      const errorData = lastDisconnect?.error?.data;
+      const details = [
+        lastDisconnect?.error?.message,
+        errorData?.reason && `motivo=${errorData.reason}`,
+        errorData?.location && `local=${errorData.location}`,
+      ].filter(Boolean).join(', ') || 'sem detalhes';
 
       sock.destroy().catch((error) => {
         log(`Falha ao encerrar socket do WhatsApp: ${error.message}`);
@@ -209,7 +224,7 @@ async function startWhatsApp() {
       if (status === 440 || status === 515) {
         log(
           `Erro de conflito ou reinicialização (${status}): ` +
-          `${lastDisconnect?.error?.message || 'sem detalhes'}.`,
+          `${details}.`,
         );
         scheduleReconnect(30000);
         return;
@@ -232,7 +247,7 @@ async function startWhatsApp() {
       } else {
         log(
           `Conexão fechada (${status || 'sem status'}): ` +
-          `${lastDisconnect?.error?.message || 'sem detalhes'}.`,
+          `${details}.`,
         );
         scheduleReconnect();
       }
